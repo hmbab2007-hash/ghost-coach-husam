@@ -34,7 +34,7 @@ test("language and theme settings saved to account and locally", () => {
 test("google registration requires setting a platform password", () => {
   assert.match(actions, /needPassword: true/);
   assert.match(actions, /password !== confirm/);
-  assert.match(app, /حط كلمة مرور لحسابك بنيفاليا/);
+  assert.match(app, /كمّل تفاصيل حسابك بنيفاليا/);
   assert.match(app, /googleRegister\(\{ credential: pendingGoogle\.credential, password: googlePassword/);
 });
 

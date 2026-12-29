@@ -288,6 +288,34 @@ export const EN: Record<string, string> = {
   "ما قدرنا نوصل للخادم، تأكد من الإنترنت وجرّب مرة ثانية": "Could not reach the server, check your internet and try again",
   "ما قدرنا نحمّل زر جيميل، تأكد من الإنترنت أو سجّل يدويًا": "Could not load the Gmail button, check your internet or register manually",
   "ما قدرنا نكمل إنشاء الحساب، جرّب مرة ثانية": "We could not finish creating the account, try again",
+  "كمّل تفاصيل حسابك بنيفاليا": "Complete your Nivalia account details",
+  "رقم الجوال (اختياري)": "Mobile number (optional)",
+  "تاريخ ميلادك وتفاصيلك بينحفظوا بحسابك عشان تقدر تسترجعه لو نسيت كلمة المرور.":
+    "Your date of birth and details are saved in your account so you can recover it if you forget your password.",
+  "حط تاريخ ميلادك عشان تقدر تسترجع حسابك بعدين": "Enter your date of birth so you can recover your account later",
+  "نسيت كلمة المرور؟": "Forgot your password?",
+  "نسيت كلمة المرور؟ بنرجّعلك حسابك": "Forgot your password? We will recover your account",
+  "فتحت رابط إعادة التعيين من بريدك. حط كلمة مرور جديدة لحسابك في نيفاليا وبعدها سجّل دخولك فيها.":
+    "You opened the reset link from your email. Set a new password for your Nivalia account, then log in with it.",
+  "شيّك على جيميلك، بتلاقي رسالة من نيفاليا فيها رمز الاسترجاع. انسخ الرمز وحطه هون مع كلمة مرور جديدة. الرمز بيخلص بعد 15 دقيقة وبيشتغل مرة وحدة بس.":
+    "Check your Gmail for a Nivalia message with the recovery code. Copy the code here with a new password. It expires in 15 minutes and works once.",
+  "حط جيميل حسابك وبنبعتلك رسالة بطابع نيفاليا فيها رمز استرجاع ورابط إعادة تعيين كلمة المرور.":
+    "Enter your account Gmail and we will send a Nivalia-branded email with a recovery code and reset link.",
+  "رمز الاسترجاع": "Recovery code",
+  "كلمة المرور الجديدة": "New password",
+  "تأكيد كلمة المرور الجديدة": "Confirm new password",
+  "غيّر كلمة مروري": "Change my password",
+  "تغيير كلمة المرور": "Change password",
+  "ابعت رمز الاسترجاع على جيميلي": "Send the recovery code to my Gmail",
+  "ما وصلتك الرسالة؟ ابعت رمز جديد": "Did not get it? Send a new code",
+  "ابعت رمز جديد": "Send a new code",
+  "رجوع لتسجيل الدخول": "Back to log in",
+  "حط جيميل حسابك عشان نبعتلك رمز الاسترجاع": "Enter your account Gmail so we can send the recovery code",
+  "حط رمز الاسترجاع اللي وصلك على جيميلك": "Enter the recovery code sent to your Gmail",
+  "كلمة المرور الجديدة لازم تكون 6 حروف على الأقل": "New password must be at least 6 characters",
+  "كلمة المرور الجديدة وتأكيدها مش متطابقين": "New password and confirmation do not match",
+  "الرمز غلط أو خلصت صلاحيته. اطلب رمز جديد وحاول مرة ثانية.": "The code is wrong or expired. Request a new code and try again.",
+  "إذا هاد الجيميل مسجل في نيفاليا، وصلته رسالة فيها رمز الاسترجاع.": "If this Gmail is registered in Nivalia, it received a recovery code email.",
   // setup
   "› رجوع": "‹ Back",
   "كيف تجهّز حالك": "How to prepare",
@@ -532,6 +560,17 @@ export const EN: Record<string, string> = {
   "ما في حساب بهاد الجيميل، اعمل حساب جديد": "No account with this Gmail, create a new account",
   "هاد الحساب معمول بالدخول بجيميل، ادعس زر جيميل فوق": "This account was created with Gmail sign-in, tap the Gmail button above",
   "كلمة المرور غلط، تأكد منها وجرّب مرة ثانية": "Wrong password, check it and try again",
+  "إذا هاد الجيميل مسجل في نيفاليا، وصلته رسالة فيها رمز الاسترجاع ورابط إعادة تعيين كلمة المرور. شيّك على بريدك (والمزعج/Spam كمان).":
+    "If this Gmail is registered in Nivalia, it received an email with the recovery code and password reset link. Check your inbox and spam.",
+  "خدمة استرجاع كلمة المرور بالبريد لسه مش مفعّلة من الإدارة. تواصل مع الدعم الفني من المنصة.":
+    "Password recovery by email is not activated by admin yet. Contact support from the platform.",
+  "انغيّرت كلمة مرورك بنجاح، وانسكرت كل الجلسات القديمة. هسا سجّل دخولك بكلمة المرور الجديدة.":
+    "Your password was changed and all old sessions were signed out. Log in with your new password.",
+  "رابط إعادة التعيين خلصت صلاحيته أو انستعمل من قبل. اطلب رمز جديد من «نسيت كلمة المرور».":
+    "The reset link expired or was already used. Request a new code from Forgot password.",
+  "حط تاريخ ميلادك الصحيح عشان تقدر تسترجع حسابك بعدين": "Enter your correct date of birth so you can recover your account later",
+  "رقم الجوال مش صحيح، تأكد منه أو اتركه فاضي": "Mobile number is not valid, check it or leave it empty",
+  "تأكد من الاسم وتاريخ الميلاد الصحيح": "Check your name and correct date of birth",
   "ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية":
     "We could not reach the platform server, check your internet and try again",
 };

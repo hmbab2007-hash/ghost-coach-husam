@@ -27,11 +27,19 @@ export const api={
  },
  getSettings(args:{token?:string|null}={}){return remote<{graphics:"smooth"|"medium"|"strong"|null;lang:"ar"|"en"|null;theme:"dark"|"light"|null;voice:"man"|"girl"|null}>("getSettings",args);},
  saveSettings(args:{graphics?:"smooth"|"medium"|"strong";lang?:"ar"|"en";theme?:"dark"|"light";voice?:"man"|"girl";token?:string|null}){return remote<{ok:boolean}>("saveSettings",args);},
- async register(args:{email:string;password:string;name:string;birthdate:string}):Promise<AuthResult>{
+ async register(args:{email:string;password:string;confirmPassword?:string;name:string;birthdate:string;phone?:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("register",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية",token:null,user:null};}
  },
- async googleRegister(args:{credential:string;password?:string;confirmPassword?:string}):Promise<AuthResult>{
+ async requestPasswordReset(args:{email:string}):Promise<{ok:boolean;error?:string;message?:string}>{
+  try{return await remote("requestPasswordReset",args);}
+  catch(e){return{ok:false,error:e instanceof Error?e.message:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية"};}
+ },
+ async resetPassword(args:{email?:string;code?:string;token?:string;password:string;confirmPassword:string}):Promise<{ok:boolean;error?:string;message?:string}>{
+  try{return await remote("resetPassword",args);}
+  catch{return{ok:false,error:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية"};}
+ },
+ async googleRegister(args:{credential:string;password?:string;confirmPassword?:string;birthdate?:string;phone?:string;name?:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("googleRegister",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية",token:null,user:null};}
  },

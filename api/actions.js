@@ -1,7 +1,8 @@
 // Separate backend for NIVALIA «نيفاليا — حمّل مهارة بجسمك» only.
 // Requires DATABASE_URL for its OWN Postgres database (never Madar's).
 import { neon } from "@neondatabase/serverless";
-import { randomBytes, pbkdf2Sync, createHash, timingSafeEqual, createPublicKey, verify as cryptoVerify } from "node:crypto";
+import nodemailer from "nodemailer";
+import { randomBytes, randomInt, pbkdf2Sync, createHash, timingSafeEqual, createPublicKey, verify as cryptoVerify } from "node:crypto";
 
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 let ready = null;
@@ -17,6 +18,9 @@ async function db() {
     await sql`ALTER TABLE ghost_users ALTER COLUMN birthdate DROP NOT NULL`;
     await sql`ALTER TABLE ghost_users ALTER COLUMN password_hash DROP NOT NULL`;
     await sql`ALTER TABLE ghost_users ALTER COLUMN salt DROP NOT NULL`;
+    await sql`ALTER TABLE ghost_users ADD COLUMN IF NOT EXISTS phone TEXT`;
+    await sql`CREATE TABLE IF NOT EXISTS ghost_password_resets(id SERIAL PRIMARY KEY,user_id INT NOT NULL REFERENCES ghost_users(id) ON DELETE CASCADE,code_hash TEXT NOT NULL,code_salt TEXT NOT NULL,token_hash TEXT UNIQUE NOT NULL,attempts INT NOT NULL DEFAULT 0,expires_at TIMESTAMPTZ NOT NULL,used_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT now())`;
+    await sql`CREATE INDEX IF NOT EXISTS ghost_password_resets_user_idx ON ghost_password_resets(user_id,created_at DESC)`;
   })();
   await ready;
   return sql;
@@ -35,6 +39,94 @@ async function userForToken(q, token) {
   if (!token) return null;
   const rows = await q`SELECT u.* FROM ghost_tokens t JOIN ghost_users u ON u.id=t.user_id WHERE t.token_hash=${sha(String(token))}`;
   return rows[0] || null;
+}
+
+// ---- account details + password recovery -------------------------------
+export function validBirthdate(value) {
+  const v = clean(value, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
+  const now = new Date();
+  const age = now.getUTCFullYear() - d.getUTCFullYear();
+  return d <= now && age >= 5 && age <= 120;
+}
+export function cleanPhone(value) {
+  const raw = clean(value, 24);
+  if (raw === "") return "";
+  const v = raw.replace(/[^\d+]/g, "");
+  return /^\+?\d{7,15}$/.test(v) ? v : null;
+}
+export const RESET_CODE_TTL_MIN = 15;
+export const RESET_MAX_ATTEMPTS = 5;
+export const RESET_GENERIC_MESSAGE =
+  "إذا هاد الجيميل مسجل في نيفاليا، وصلته رسالة فيها رمز الاسترجاع ورابط إعادة تعيين كلمة المرور. شيّك على بريدك (والمزعج/Spam كمان).";
+export function hashResetCode(userId, code, salt) {
+  return sha(`nivalia-reset:${userId}:${salt}:${String(code).trim()}`);
+}
+export function resetCodeMatches(row, code) {
+  if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now()) return false;
+  if ((row.attempts || 0) >= RESET_MAX_ATTEMPTS) return false;
+  return eq(hashResetCode(row.user_id, code, row.code_salt), row.code_hash);
+}
+export function mailerConfigured(env = process.env) {
+  return Boolean(
+    env.RESEND_API_KEY || env.BREVO_API_KEY ||
+    (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS),
+  );
+}
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export function resetEmailHtml({ name, code, link }) {
+  return `<!doctype html><html dir="rtl" lang="ar"><body style="margin:0;background:#0b1026;font-family:Arial,Tahoma,sans-serif;color:#f4f6ff">
+<div style="max-width:560px;margin:0 auto;padding:28px 18px">
+<div style="background:linear-gradient(145deg,#141a3d,#2a1b5e);border:1px solid rgba(34,211,238,.45);border-radius:28px;padding:34px 28px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45)">
+<div style="font-size:15px;font-weight:900;letter-spacing:2px;color:#22d3ee">✦ NIVALIA · نيفاليا ✦</div>
+<div style="font-size:13px;font-weight:700;color:#e3b341;margin-top:4px">حمّل مهارة بجسمك</div>
+<h1 style="font-size:26px;margin:24px 0 10px">استرجاع كلمة مرور حسابك</h1>
+<p style="font-size:16px;line-height:1.9;color:#dbe4ff">أهلًا ${escHtml(name || "بطل نيفاليا")}، وصلنا طلب إعادة تعيين كلمة مرور حسابك في نيفاليا. حط هاد الرمز في المنصة:</p>
+<div dir="ltr" style="font-size:40px;font-weight:900;letter-spacing:10px;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:18px 10px;margin:20px 0">${escHtml(code)}</div>
+<p style="font-size:15px;line-height:1.9;color:#dbe4ff">أو ادعس الزر وغيّر كلمة مرورك مباشرة:</p>
+<a href="${escHtml(link)}" style="display:inline-block;background:linear-gradient(135deg,#22d3ee,#6d4bd8);color:#fff;text-decoration:none;font-weight:900;font-size:17px;border-radius:999px;padding:15px 34px;margin:8px 0 18px">إعادة تعيين كلمة المرور</a>
+<p style="font-size:13px;line-height:1.9;color:#aeb9dd">الرمز والرابط بيشتغلوا مرة وحدة بس وبيخلصوا بعد ${RESET_CODE_TTL_MIN} دقيقة. إذا إنت ما طلبت الاسترجاع، تجاهل الرسالة وكلمة مرورك بتضل مثل ما هي. لا تشارك الرمز مع أي حدا، فريق نيفاليا ما بيطلب كلمة مرورك أبدًا.</p>
+<hr style="border:none;border-top:1px solid rgba(255,255,255,.16);margin:22px 0">
+<p dir="ltr" style="font-size:13px;line-height:1.8;color:#aeb9dd">NIVALIA password recovery. Your one-time code expires in ${RESET_CODE_TTL_MIN} minutes. If you did not request this, ignore this email.</p>
+</div></div></body></html>`;
+}
+async function sendResetEmail({ to, name, code, link }) {
+  const from = process.env.MAIL_FROM || "NIVALIA نيفاليا <onboarding@resend.dev>";
+  const subject = "رمز استرجاع كلمة مرور نيفاليا NIVALIA";
+  const html = resetEmailHtml({ name, code, link });
+  const text = `أهلًا ${name || ""}، رمز استرجاع كلمة مرور حسابك في نيفاليا هو ${code}. أو افتح الرابط: ${link} — الرمز والرابط لمرة واحدة وينتهيان بعد ${RESET_CODE_TTL_MIN} دقيقة. إذا لم تطلب الاسترجاع تجاهل الرسالة.`;
+  if (process.env.RESEND_API_KEY) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
+    });
+    if (!r.ok) throw new Error(`resend ${r.status}`);
+    return;
+  }
+  if (process.env.BREVO_API_KEY) {
+    const senderEmail = (from.match(/<([^>]+)>/) || [])[1] || process.env.SMTP_USER || "no-reply@nivalia.app";
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ sender: { name: "NIVALIA نيفاليا", email: senderEmail }, to: [{ email: to }], subject, htmlContent: html, textContent: text }),
+    });
+    if (!r.ok) throw new Error(`brevo ${r.status}`);
+    return;
+  }
+  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    const transport = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 465),
+      secure: String(process.env.SMTP_SECURE || "true") !== "false",
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+    await transport.sendMail({ from: process.env.MAIL_FROM || `NIVALIA نيفاليا <${process.env.SMTP_USER}>`, to, subject, html, text });
+    return;
+  }
+  throw new Error("mailer not configured");
 }
 
 let googleCertsCache = { expiresAt: 0, keys: [] };
@@ -105,7 +197,7 @@ export default async function handler(req, res) {
   const { action, args = {} } = req.body || {};
   // Full gate: nothing on the platform works without an official,
   // server-verified account session. Only signing in/up is public.
-  const PUBLIC_ACTIONS = ["googleLogin", "googleRegister", "register", "login", "me", "logout"];
+  const PUBLIC_ACTIONS = ["googleLogin", "googleRegister", "register", "login", "me", "logout", "requestPasswordReset", "resetPassword"];
   if (!PUBLIC_ACTIONS.includes(action) && !args.token)
     return res.status(401).json({ ok: false, error: "سجّل دخولك بحسابك الرسمي أولًا عشان تستخدم المنصة" });
   if (action === "me" && !args.token) return res.json({ user: null });
@@ -139,8 +231,19 @@ export default async function handler(req, res) {
           return res.json({ ok: false, needPassword: true, error: "كلمة المرور لازم تكون 6 حروف على الأقل", token: null, user: null, email, name });
         if (password !== confirm)
           return res.json({ ok: false, needPassword: true, error: "كلمة المرور وتأكيدها مش متطابقين", token: null, user: null, email, name });
+        // Husam: account details (birthdate + basic details) are set at
+        // creation so the account can be recovered later.
+        const birthdate = clean(args.birthdate, 10);
+        const phone = cleanPhone(args.phone);
+        const fullName = clean(args.name, 60) || name;
+        if (!validBirthdate(birthdate))
+          return res.json({ ok: false, needPassword: true, error: "حط تاريخ ميلادك الصحيح عشان تقدر تسترجع حسابك بعدين", token: null, user: null, email, name });
+        if (phone === null)
+          return res.json({ ok: false, needPassword: true, error: "رقم الجوال مش صحيح، تأكد منه أو اتركه فاضي", token: null, user: null, email, name });
+        if (fullName.length < 2)
+          return res.json({ ok: false, needPassword: true, error: "حط اسمك الكامل", token: null, user: null, email, name });
         const salt = randomBytes(16).toString("hex");
-        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,${hashPw(password, salt)},${salt},${profile.sub})`;
+        await q`INSERT INTO ghost_users(email,name,birthdate,phone,password_hash,salt,google_sub) VALUES(${email},${fullName},${birthdate},${phone || null},${hashPw(password, salt)},${salt},${profile.sub})`;
         return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميل أو بجيميلك وكلمة المرور من تبويب تسجيل الدخول." });
       }
       let user = decision.user;
@@ -158,12 +261,17 @@ export default async function handler(req, res) {
       let user;
       if (action === "register") {
         const name = clean(args.name, 60), birthdate = clean(args.birthdate, 10);
-        if (name.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(birthdate))
-          return res.json({ ok: false, error: "تأكد من الاسم وتاريخ الميلاد", token: null, user: null });
+        const phone = cleanPhone(args.phone);
+        if (name.length < 2 || !validBirthdate(birthdate))
+          return res.json({ ok: false, error: "تأكد من الاسم وتاريخ الميلاد الصحيح", token: null, user: null });
+        if (args.confirmPassword !== undefined && password !== String(args.confirmPassword || ""))
+          return res.json({ ok: false, error: "كلمة المرور وتأكيدها مش متطابقين", token: null, user: null });
+        if (phone === null)
+          return res.json({ ok: false, error: "رقم الجوال مش صحيح، تأكد منه أو اتركه فاضي", token: null, user: null });
         const existing = await q`SELECT id FROM ghost_users WHERE email=${email}`;
         if (existing.length) return res.json({ ok: false, error: "هاد الجيميل مسجل من قبل، سجّل دخولك فيه", token: null, user: null });
         const salt = randomBytes(16).toString("hex");
-        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt) VALUES(${email},${name},${birthdate},${hashPw(password, salt)},${salt})`;
+        await q`INSERT INTO ghost_users(email,name,birthdate,phone,password_hash,salt) VALUES(${email},${name},${birthdate},${phone || null},${hashPw(password, salt)},${salt})`;
         return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميلك وكلمة المرور." });
       } else {
         const rows = await q`SELECT * FROM ghost_users WHERE email=${email}`;
@@ -174,6 +282,67 @@ export default async function handler(req, res) {
           return res.json({ ok: false, error: "كلمة المرور غلط، تأكد منها وجرّب مرة ثانية", token: null, user: null });
       }
       return res.json(await issueAuthToken(q, user));
+    }
+    if (action === "requestPasswordReset") {
+      // Never reveal whether the account exists: same answer either way.
+      const email = clean(args.email, 120).toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+        return res.json({ ok: false, error: "حط جيميل صحيح عشان نبعتلك رمز الاسترجاع" });
+      if (!mailerConfigured())
+        return res.status(503).json({ ok: false, error: "خدمة استرجاع كلمة المرور بالبريد لسه مش مفعّلة من الإدارة. تواصل مع الدعم الفني من المنصة." });
+      const user = (await q`SELECT * FROM ghost_users WHERE email=${email}`)[0] || null;
+      if (user) {
+        const recent = await q`SELECT COUNT(*)::int AS n FROM ghost_password_resets WHERE user_id=${user.id} AND created_at > now() - interval '1 hour'`;
+        if ((recent[0]?.n || 0) < 3) {
+          const code = String(randomInt(0, 1000000)).padStart(6, "0");
+          const token = randomBytes(32).toString("hex");
+          const codeSalt = randomBytes(16).toString("hex");
+          await q`UPDATE ghost_password_resets SET used_at=now() WHERE user_id=${user.id} AND used_at IS NULL`;
+          const inserted = await q`INSERT INTO ghost_password_resets(user_id,code_hash,code_salt,token_hash,expires_at)
+            VALUES(${user.id},${hashResetCode(user.id, code, codeSalt)},${codeSalt},${sha(token)},now() + interval '15 minutes') RETURNING id`;
+          const base = (process.env.SITE_URL || "https://ghost-coach-husam.vercel.app").replace(/\/$/, "");
+          try {
+            await sendResetEmail({ to: user.email, name: user.name, code, link: `${base}/?reset=${token}` });
+          } catch (e) {
+            console.error("reset email failed", e?.message || e);
+            await q`UPDATE ghost_password_resets SET used_at=now() WHERE id=${inserted[0].id}`;
+          }
+        }
+      }
+      return res.json({ ok: true, message: RESET_GENERIC_MESSAGE });
+    }
+    if (action === "resetPassword") {
+      const password = String(args.password || "");
+      const confirm = String(args.confirmPassword || "");
+      if (password.length < 6 || password.length > 200)
+        return res.json({ ok: false, error: "كلمة المرور الجديدة لازم تكون 6 حروف على الأقل" });
+      if (password !== confirm)
+        return res.json({ ok: false, error: "كلمة المرور الجديدة وتأكيدها مش متطابقين" });
+      let row = null;
+      if (args.token) {
+        row = (await q`SELECT * FROM ghost_password_resets WHERE token_hash=${sha(String(args.token))}`)[0] || null;
+        if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now())
+          return res.json({ ok: false, error: "رابط إعادة التعيين خلصت صلاحيته أو انستعمل من قبل. اطلب رمز جديد من «نسيت كلمة المرور»." });
+      } else {
+        const email = clean(args.email, 120).toLowerCase();
+        const code = clean(args.code, 12);
+        const user = (await q`SELECT id FROM ghost_users WHERE email=${email}`)[0] || null;
+        if (user) {
+          row = (await q`SELECT * FROM ghost_password_resets WHERE user_id=${user.id} AND used_at IS NULL ORDER BY id DESC LIMIT 1`)[0] || null;
+        }
+        if (!row || row.used_at || new Date(row.expires_at).getTime() <= Date.now() || (row.attempts || 0) >= RESET_MAX_ATTEMPTS)
+          return res.json({ ok: false, error: "الرمز غلط أو خلصت صلاحيته. اطلب رمز جديد وحاول مرة ثانية." });
+        if (!resetCodeMatches(row, code)) {
+          await q`UPDATE ghost_password_resets SET attempts=attempts+1 WHERE id=${row.id}`;
+          return res.json({ ok: false, error: "الرمز غلط أو خلصت صلاحيته. اطلب رمز جديد وحاول مرة ثانية." });
+        }
+      }
+      const salt = randomBytes(16).toString("hex");
+      await q`UPDATE ghost_users SET password_hash=${hashPw(password, salt)},salt=${salt} WHERE id=${row.user_id}`;
+      await q`UPDATE ghost_password_resets SET used_at=now() WHERE user_id=${row.user_id} AND used_at IS NULL`;
+      // Changing the password signs out every old session everywhere.
+      await q`DELETE FROM ghost_tokens WHERE user_id=${row.user_id}`;
+      return res.json({ ok: true, message: "انغيّرت كلمة مرورك بنجاح، وانسكرت كل الجلسات القديمة. هسا سجّل دخولك بكلمة المرور الجديدة." });
     }
     if (action === "me") {
       const u = await userForToken(q, args.token);

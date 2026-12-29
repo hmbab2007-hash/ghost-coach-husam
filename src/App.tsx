@@ -423,7 +423,11 @@ function autoGraphics(): GraphicsLevel {
 
 export function App() {
   const queryClient = useQueryClient();
-  const [screen, setScreen] = useState<Screen>({ name: "page", page: "home" });
+  const [screen, setScreen] = useState<Screen>(() =>
+    // Password-reset email link lands here: open the auth screen directly.
+    new URLSearchParams(location.search).get("reset")
+      ? { name: "auth" }
+      : { name: "page", page: "home" });
   const [, setPrefsTick] = useState(0);
   useEffect(() => { loadLocalPrefs(); startDomTranslation(); }, []);
   const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
@@ -727,10 +731,16 @@ function Auth({
   onBack: () => void;
 }) {
   const [tab, setTab] = useState<"register" | "login">("register");
+  const [forgot, setForgot] = useState(false);
+  const [resetToken] = useState(() => new URLSearchParams(location.search).get("reset") || "");
+  const [resetSent, setResetSent] = useState(false);
+  const [resetCode, setResetCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [birthdate, setBirthdate] = useState("");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -738,6 +748,9 @@ function Auth({
   const [pendingGoogle, setPendingGoogle] = useState<{ credential: string; email: string; name: string } | null>(null);
   const [googlePassword, setGooglePassword] = useState("");
   const [googleConfirm, setGoogleConfirm] = useState("");
+  const [googleName, setGoogleName] = useState("");
+  const [googleBirthdate, setGoogleBirthdate] = useState("");
+  const [googlePhone, setGooglePhone] = useState("");
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -764,6 +777,7 @@ function Auth({
             if (res.ok && res.token && res.user) onSignIn(res.token, res.user);
             else if (res.needPassword) {
               setPendingGoogle({ credential: response.credential, email: res.email ?? "", name: res.name ?? "" });
+              setGoogleName(res.name ?? "");
               if (res.error) setError(res.error);
             }
             else if (res.ok) { setTab("login"); setNotice(res.message ?? "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك."); }
@@ -816,15 +830,19 @@ function Auth({
       setError("حط اسمك الكامل");
       return;
     }
+    if (tab === "register" && password !== confirmPassword) {
+      setError("كلمة المرور وتأكيدها مش متطابقين");
+      return;
+    }
     if (tab === "register" && !birthdate) {
-      setError("حط تاريخ ميلادك");
+      setError("حط تاريخ ميلادك عشان تقدر تسترجع حسابك بعدين");
       return;
     }
     setBusy(true);
     try {
       const res =
         tab === "register"
-          ? await api.register({ email: email.trim(), password, name: name.trim(), birthdate })
+          ? await api.register({ email: email.trim(), password, confirmPassword, name: name.trim(), birthdate, phone: phone.trim() })
           : await api.login({ email: email.trim(), password });
       if (res.ok && res.token && res.user) {
         onSignIn(res.token, res.user);
@@ -840,6 +858,38 @@ function Auth({
     } finally {
       setBusy(false);
     }
+  };
+
+  const requestReset = async () => {
+    setError(null); setNotice(null);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      setError("حط جيميل حسابك عشان نبعتلك رمز الاسترجاع");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.requestPasswordReset({ email: email.trim() });
+      if (res.ok) { setResetSent(true); setNotice(res.message ?? "إذا هاد الجيميل مسجل في نيفاليا، وصلته رسالة فيها رمز الاسترجاع."); }
+      else setError(res.error ?? "ما قدرنا نبعت رمز الاسترجاع، جرّب مرة ثانية");
+    } finally { setBusy(false); }
+  };
+  const submitReset = async () => {
+    setError(null); setNotice(null);
+    if (!resetToken && resetCode.trim().length < 6) { setError("حط رمز الاسترجاع اللي وصلك على جيميلك"); return; }
+    if (password.length < 6) { setError("كلمة المرور الجديدة لازم تكون 6 حروف على الأقل"); return; }
+    if (password !== confirmPassword) { setError("كلمة المرور الجديدة وتأكيدها مش متطابقين"); return; }
+    setBusy(true);
+    try {
+      const res = await api.resetPassword(resetToken
+        ? { token: resetToken, password, confirmPassword }
+        : { email: email.trim(), code: resetCode.trim(), password, confirmPassword });
+      if (res.ok) {
+        setForgot(false); setResetSent(false); setResetCode(""); setPassword(""); setConfirmPassword("");
+        setTab("login");
+        setNotice(res.message ?? "انغيّرت كلمة مرورك بنجاح. هسا سجّل دخولك بكلمة المرور الجديدة.");
+        history.replaceState(null, "", location.pathname);
+      } else setError(res.error ?? "الرمز غلط أو خلصت صلاحيته. اطلب رمز جديد وحاول مرة ثانية.");
+    } finally { setBusy(false); }
   };
 
   const inputCls =
@@ -886,6 +936,51 @@ function Auth({
       </div>
 
       {notice && <p className="mt-4 rounded-2xl border border-emerald-300/40 bg-emerald-400/10 px-4 py-3 text-center text-sm font-black text-emerald-200" role="status">{notice}</p>}
+      {(forgot || resetToken) && (
+        <form className="glass-card mt-4 flex flex-col gap-3 rounded-3xl p-5" onSubmit={(e) => { e.preventDefault(); void (resetSent || resetToken ? submitReset() : requestReset()); }}>
+          <h2 className="text-lg font-black">نسيت كلمة المرور؟ بنرجّعلك حسابك</h2>
+          <p className="text-sm leading-relaxed text-[var(--dim)]">
+            {resetToken
+              ? "فتحت رابط إعادة التعيين من بريدك. حط كلمة مرور جديدة لحسابك في نيفاليا وبعدها سجّل دخولك فيها."
+              : resetSent
+                ? "شيّك على جيميلك، بتلاقي رسالة من نيفاليا فيها رمز الاسترجاع. انسخ الرمز وحطه هون مع كلمة مرور جديدة. الرمز بيخلص بعد 15 دقيقة وبيشتغل مرة وحدة بس."
+                : "حط جيميل حسابك وبنبعتلك رسالة بطابع نيفاليا فيها رمز استرجاع ورابط إعادة تعيين كلمة المرور."}
+          </p>
+          {!resetToken && (
+            <>
+              <label className="text-sm font-bold" htmlFor="reset-email">الجيميل</label>
+              <input id="reset-email" className={inputCls} dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" autoComplete="email" />
+            </>
+          )}
+          {(resetSent || resetToken) && (
+            <>
+              {!resetToken && (
+                <>
+                  <label className="text-sm font-bold" htmlFor="reset-code">رمز الاسترجاع</label>
+                  <input id="reset-code" className={inputCls} dir="ltr" inputMode="numeric" value={resetCode} onChange={(e) => setResetCode(e.target.value)} placeholder="123456" autoComplete="one-time-code" />
+                </>
+              )}
+              <label className="text-sm font-bold" htmlFor="reset-password">كلمة المرور الجديدة</label>
+              <input id="reset-password" className={inputCls} dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+              <label className="text-sm font-bold" htmlFor="reset-confirm">تأكيد كلمة المرور الجديدة</label>
+              <input id="reset-confirm" className={inputCls} dir="ltr" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+            </>
+          )}
+          {error && <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm font-bold text-red-300">{error}</p>}
+          <button type="submit" disabled={busy} className="btn-primary rounded-full px-5 py-4 font-black text-[var(--on-accent)] disabled:opacity-60" aria-label={resetSent || resetToken ? "تغيير كلمة المرور" : "ابعت رمز الاسترجاع على جيميلي"}>
+            {busy ? "لحظة…" : resetSent || resetToken ? "غيّر كلمة مروري" : "ابعت رمز الاسترجاع على جيميلي"}
+          </button>
+          {resetSent && !resetToken && (
+            <button type="button" disabled={busy} onClick={() => void requestReset()} className="text-sm font-black text-[var(--accent)] underline" aria-label="ابعت رمز جديد">
+              ما وصلتك الرسالة؟ ابعت رمز جديد
+            </button>
+          )}
+          <button type="button" onClick={() => { setForgot(false); setError(null); history.replaceState(null, "", location.pathname); }} className="text-sm font-black text-[var(--dim)] underline" aria-label="رجوع لتسجيل الدخول">
+            رجوع لتسجيل الدخول
+          </button>
+        </form>
+      )}
+      {!forgot && !resetToken && (<>
       <section className="glass-card mt-4 rounded-3xl p-5 text-center" aria-label={tab === "register" ? "إنشاء حساب بجيميل" : "الدخول بجيميل"}>
         <h2 className="text-lg font-black">{tab === "register" ? "اعمل حسابك بجيميل أولًا" : "ادخل بجيميل"}</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">{tab === "register" ? "ادعس الزر واختر حسابك عشان نعملك حساب رسمي في نيفاليا، وبعدها سجّل دخولك." : "الدخول بس للحسابات المسجلة في نيفاليا. ادعس الزر واختر حسابك المسجل وبتدخل مباشرة."}</p>
@@ -910,9 +1005,11 @@ function Auth({
             setError(null);
             if (googlePassword.length < 6) { setError("كلمة المرور لازم تكون 6 حروف على الأقل"); return; }
             if (googlePassword !== googleConfirm) { setError("كلمة المرور وتأكيدها مش متطابقين"); return; }
+            if (googleName.trim().length < 2) { setError("حط اسمك الكامل"); return; }
+            if (!googleBirthdate) { setError("حط تاريخ ميلادك عشان تقدر تسترجع حسابك بعدين"); return; }
             setGoogleBusy(true);
             try {
-              const res = await api.googleRegister({ credential: pendingGoogle.credential, password: googlePassword, confirmPassword: googleConfirm });
+              const res = await api.googleRegister({ credential: pendingGoogle.credential, password: googlePassword, confirmPassword: googleConfirm, name: googleName.trim(), birthdate: googleBirthdate, phone: googlePhone.trim() });
               if (res.ok) {
                 setPendingGoogle(null); setGooglePassword(""); setGoogleConfirm("");
                 setTab("login");
@@ -922,14 +1019,20 @@ function Auth({
             finally { setGoogleBusy(false); }
           }}
         >
-          <h2 className="text-lg font-black">حط كلمة مرور لحسابك بنيفاليا</h2>
+          <h2 className="text-lg font-black">كمّل تفاصيل حسابك بنيفاليا</h2>
           <p className="text-sm text-[var(--dim)]">
-            اخترت جيميلك <span dir="ltr" className="font-black">{pendingGoogle.email}</span>. ضل خطوة وحدة: عيّن كلمة مرور للمنصة عشان تقدر تدخل فيها كمان، وبعدها بيكمل إنشاء حسابك.
+            اخترت جيميلك <span dir="ltr" className="font-black">{pendingGoogle.email}</span>. ضل خطوة وحدة: عيّن كلمة مرور للمنصة وحط تاريخ ميلادك وتفاصيلك الأساسية عشان تقدر تسترجع حسابك لو نسيت كلمة المرور، وبعدها بيكمل إنشاء حسابك.
           </p>
+          <label className="text-sm font-bold" htmlFor="google-name">الاسم الكامل</label>
+          <input id="google-name" className={inputCls} value={googleName} onChange={(e) => setGoogleName(e.target.value)} placeholder="مثال: حسام أبو بطنين" autoComplete="name" />
           <label className="text-sm font-bold" htmlFor="google-password">كلمة مرور المنصة</label>
           <input id="google-password" className={inputCls} dir="ltr" type="password" value={googlePassword} onChange={(e) => setGooglePassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
           <label className="text-sm font-bold" htmlFor="google-confirm">تأكيد كلمة المرور</label>
           <input id="google-confirm" className={inputCls} dir="ltr" type="password" value={googleConfirm} onChange={(e) => setGoogleConfirm(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+          <label className="text-sm font-bold" htmlFor="google-birthdate">تاريخ الميلاد</label>
+          <input id="google-birthdate" className={inputCls} dir="ltr" type="date" value={googleBirthdate} onChange={(e) => setGoogleBirthdate(e.target.value)} />
+          <label className="text-sm font-bold" htmlFor="google-phone">رقم الجوال (اختياري)</label>
+          <input id="google-phone" className={inputCls} dir="ltr" type="tel" value={googlePhone} onChange={(e) => setGooglePhone(e.target.value)} placeholder="+9705xxxxxxxx" autoComplete="tel" />
           <button type="submit" disabled={googleBusy} className="btn-primary rounded-full px-5 py-4 font-black text-[var(--on-accent)] disabled:opacity-60" aria-label="إتمام إنشاء الحساب بكلمة المرور">
             {googleBusy ? "لحظة…" : "تمام، كمّل إنشاء حسابي"}
           </button>
@@ -956,8 +1059,13 @@ function Auth({
         <input id="auth-password" name="password" className={inputCls} dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={tab === "register" ? "new-password" : "current-password"} />
         {tab === "register" && (
           <>
+            <label className="text-sm font-bold" htmlFor="auth-confirm">تأكيد كلمة المرور</label>
+            <input id="auth-confirm" className={inputCls} dir="ltr" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
             <label className="text-sm font-bold" htmlFor="auth-birthdate">تاريخ الميلاد</label>
             <input id="auth-birthdate" className={inputCls} dir="ltr" type="date" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
+            <label className="text-sm font-bold" htmlFor="auth-phone">رقم الجوال (اختياري)</label>
+            <input id="auth-phone" className={inputCls} dir="ltr" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+9705xxxxxxxx" autoComplete="tel" />
+            <p className="text-xs leading-relaxed text-[var(--dim)]">تاريخ ميلادك وتفاصيلك بينحفظوا بحسابك عشان تقدر تسترجعه لو نسيت كلمة المرور.</p>
           </>
         )}
         {error && (
@@ -978,7 +1086,13 @@ function Auth({
             ? "عندك حساب من قبل؟ بدّل لتسجيل الدخول فوق وادخل عطول."
             : "لسا ما عندك حساب؟ بدّل لحساب جديد فوق وسجّل بدقيقة."}
         </p>
+        {tab === "login" && (
+          <button type="button" onClick={() => { setForgot(true); setError(null); setNotice(null); }} className="text-sm font-black text-[var(--accent)] underline" aria-label="نسيت كلمة المرور">
+            نسيت كلمة المرور؟
+          </button>
+        )}
       </form>
+      </>)}
       <p className="mt-5 text-center text-sm text-[var(--dim)]">
         بتسجيلك إنت موافق على{" "}
         <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-black text-[var(--accent)] underline">
