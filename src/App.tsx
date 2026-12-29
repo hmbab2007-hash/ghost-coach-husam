@@ -410,14 +410,11 @@ type SessionsData = ApiResponse<typeof api, "listSessions">;
 type GraphicsLevel = "smooth" | "medium" | "strong";
 interface AccountUser { email: string; name: string; birthdate: string }
 
-function autoGraphics(): GraphicsLevel {
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const cores = nav.hardwareConcurrency ?? 4;
-  const mem = nav.deviceMemory ?? 4;
-  if (cores >= 8 && mem >= 8) return "strong";
-  if (cores <= 4 || mem <= 3) return "smooth";
-  return "medium";
-}
+// Graphics always start at "medium" (متوسط) — for visitors without an
+// account too — unless the user personally changed the setting before.
+// Only an explicit user choice (flagged below, or saved on the account)
+// overrides the medium default; an auto-saved legacy value does not.
+const DEFAULT_GRAPHICS: GraphicsLevel = "medium";
 
 // ---------------------------------------------------------------------- app
 
@@ -432,10 +429,11 @@ export function App() {
   useEffect(() => { loadLocalPrefs(); startDomTranslation(); }, []);
   const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
     try {
+      const chosen = localStorage.getItem("ghost-graphics-chosen") === "1";
       const saved = localStorage.getItem("ghost-graphics");
-      if (saved === "smooth" || saved === "medium" || saved === "strong") return saved;
+      if (chosen && (saved === "smooth" || saved === "medium" || saved === "strong")) return saved;
     } catch { /* ignore */ }
-    return autoGraphics();
+    return DEFAULT_GRAPHICS;
   });
   useEffect(() => {
     document.documentElement.dataset.graphics = graphics;
@@ -486,7 +484,11 @@ export function App() {
   useEffect(() => {
     const d = settingsQuery.data;
     if (!d) return;
-    if (d.graphics) setGraphics(d.graphics);
+    if (d.graphics) {
+      // A graphics level saved on the account is the user's own choice.
+      try { localStorage.setItem("ghost-graphics-chosen", "1"); } catch { /* ignore */ }
+      setGraphics(d.graphics);
+    }
     let changed = false;
     if (d.lang && d.lang !== prefs.lang) { prefs.lang = d.lang; changed = true; }
     if (d.theme && d.theme !== prefs.theme) { prefs.theme = d.theme; changed = true; }
@@ -497,6 +499,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsQuery.data]);
   const changeGraphics = (g: GraphicsLevel) => {
+    try { localStorage.setItem("ghost-graphics-chosen", "1"); } catch { /* ignore */ }
     setGraphics(g);
     if (signedIn) saveSettings.mutate({ graphics: g });
   };
@@ -1419,7 +1422,7 @@ function Home({
             src={gymHero}
             alt=""
             aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover opacity-70"
+            className="hero-live-img absolute inset-0 h-full w-full object-cover opacity-70"
           />
           <div
             aria-hidden="true"
@@ -1429,6 +1432,15 @@ function Home({
                 "linear-gradient(180deg, rgba(5,7,13,.55), rgba(5,7,13,.25) 40%, rgba(5,7,13,.88))",
             }}
           />
+          <div aria-hidden="true" className="hero-live-lights">
+            <span className="hero-beam hero-beam-1" />
+            <span className="hero-beam hero-beam-2" />
+            <span className="hero-beam hero-beam-3" />
+            <span className="hero-beam hero-beam-4" />
+            <span className="hero-spark hero-spark-1" />
+            <span className="hero-spark hero-spark-2" />
+            <span className="hero-spark hero-spark-3" />
+          </div>
           <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
             ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
           </p>
