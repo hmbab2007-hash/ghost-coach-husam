@@ -94,51 +94,51 @@ export const GHOST_MOVES: Record<string, GhostMove> = {
   squat: {
     a: poseFrom(STAND),
     b: poseFrom({
-      [LM.nose]: [0.5, 0.36],
-      [LM.shoulderL]: [0.4, 0.46],
-      [LM.shoulderR]: [0.6, 0.46],
-      [LM.elbowL]: [0.35, 0.47],
-      [LM.elbowR]: [0.65, 0.47],
-      [LM.wristL]: [0.34, 0.38],
-      [LM.wristR]: [0.66, 0.38],
-      [LM.hipL]: [0.44, 0.7],
-      [LM.hipR]: [0.56, 0.7],
-      [LM.kneeL]: [0.27, 0.77],
-      [LM.kneeR]: [0.73, 0.77],
+      [LM.nose]: [0.5, 0.32],
+      [LM.shoulderL]: [0.4, 0.42],
+      [LM.shoulderR]: [0.6, 0.42],
+      [LM.elbowL]: [0.34, 0.52],
+      [LM.elbowR]: [0.66, 0.52],
+      [LM.wristL]: [0.33, 0.64],
+      [LM.wristR]: [0.67, 0.64],
+      [LM.hipL]: [0.44, 0.66],
+      [LM.hipR]: [0.56, 0.66],
+      [LM.kneeL]: [0.33, 0.75],
+      [LM.kneeR]: [0.67, 0.75],
       [LM.ankleL]: [0.34, 0.93],
       [LM.ankleR]: [0.66, 0.93],
     }),
   },
   pushup: {
     a: poseFrom({
-      [LM.nose]: [0.24, 0.34],
-      [LM.shoulderL]: [0.3, 0.4],
-      [LM.shoulderR]: [0.34, 0.42],
-      [LM.elbowL]: [0.3, 0.58],
-      [LM.elbowR]: [0.35, 0.6],
-      [LM.wristL]: [0.29, 0.78],
-      [LM.wristR]: [0.36, 0.79],
-      [LM.hipL]: [0.56, 0.5],
-      [LM.hipR]: [0.58, 0.53],
-      [LM.kneeL]: [0.76, 0.62],
-      [LM.kneeR]: [0.77, 0.65],
-      [LM.ankleL]: [0.93, 0.76],
-      [LM.ankleR]: [0.94, 0.79],
+      [LM.nose]: [0.22, 0.3],
+      [LM.shoulderL]: [0.3, 0.36],
+      [LM.shoulderR]: [0.34, 0.38],
+      [LM.elbowL]: [0.3, 0.56],
+      [LM.elbowR]: [0.35, 0.58],
+      [LM.wristL]: [0.29, 0.76],
+      [LM.wristR]: [0.36, 0.77],
+      [LM.hipL]: [0.56, 0.44],
+      [LM.hipR]: [0.58, 0.47],
+      [LM.kneeL]: [0.76, 0.54],
+      [LM.kneeR]: [0.77, 0.57],
+      [LM.ankleL]: [0.93, 0.66],
+      [LM.ankleR]: [0.94, 0.69],
     }),
     b: poseFrom({
-      [LM.nose]: [0.24, 0.52],
-      [LM.shoulderL]: [0.3, 0.58],
-      [LM.shoulderR]: [0.34, 0.6],
-      [LM.elbowL]: [0.19, 0.66],
-      [LM.elbowR]: [0.24, 0.69],
-      [LM.wristL]: [0.29, 0.78],
-      [LM.wristR]: [0.36, 0.79],
-      [LM.hipL]: [0.56, 0.62],
-      [LM.hipR]: [0.58, 0.65],
-      [LM.kneeL]: [0.76, 0.7],
-      [LM.kneeR]: [0.77, 0.73],
-      [LM.ankleL]: [0.93, 0.76],
-      [LM.ankleR]: [0.94, 0.79],
+      [LM.nose]: [0.22, 0.44],
+      [LM.shoulderL]: [0.3, 0.5],
+      [LM.shoulderR]: [0.34, 0.52],
+      [LM.elbowL]: [0.2, 0.62],
+      [LM.elbowR]: [0.25, 0.65],
+      [LM.wristL]: [0.29, 0.76],
+      [LM.wristR]: [0.36, 0.77],
+      [LM.hipL]: [0.56, 0.54],
+      [LM.hipR]: [0.58, 0.57],
+      [LM.kneeL]: [0.76, 0.61],
+      [LM.kneeR]: [0.77, 0.64],
+      [LM.ankleL]: [0.93, 0.66],
+      [LM.ankleR]: [0.94, 0.69],
     }),
   },
   plank: {
@@ -150,12 +150,12 @@ export const GHOST_MOVES: Record<string, GhostMove> = {
       [LM.elbowR]: [0.33, 0.68],
       [LM.wristL]: [0.4, 0.7],
       [LM.wristR]: [0.44, 0.72],
-      [LM.hipL]: [0.55, 0.56],
-      [LM.hipR]: [0.57, 0.59],
-      [LM.kneeL]: [0.75, 0.66],
-      [LM.kneeR]: [0.76, 0.69],
-      [LM.ankleL]: [0.92, 0.78],
-      [LM.ankleR]: [0.93, 0.81],
+      [LM.hipL]: [0.55, 0.5],
+      [LM.hipR]: [0.57, 0.53],
+      [LM.kneeL]: [0.75, 0.58],
+      [LM.kneeR]: [0.76, 0.61],
+      [LM.ankleL]: [0.92, 0.68],
+      [LM.ankleR]: [0.93, 0.71],
     }),
     b: poseFrom({
       [LM.nose]: [0.22, 0.44],
@@ -165,12 +165,12 @@ export const GHOST_MOVES: Record<string, GhostMove> = {
       [LM.elbowR]: [0.33, 0.68],
       [LM.wristL]: [0.4, 0.7],
       [LM.wristR]: [0.44, 0.72],
-      [LM.hipL]: [0.55, 0.58],
-      [LM.hipR]: [0.57, 0.61],
-      [LM.kneeL]: [0.75, 0.67],
-      [LM.kneeR]: [0.76, 0.7],
-      [LM.ankleL]: [0.92, 0.78],
-      [LM.ankleR]: [0.93, 0.81],
+      [LM.hipL]: [0.55, 0.52],
+      [LM.hipR]: [0.57, 0.55],
+      [LM.kneeL]: [0.75, 0.59],
+      [LM.kneeR]: [0.76, 0.62],
+      [LM.ankleL]: [0.92, 0.68],
+      [LM.ankleR]: [0.93, 0.71],
     }),
   },
   lunge: {
@@ -185,10 +185,10 @@ export const GHOST_MOVES: Record<string, GhostMove> = {
       [LM.wristR]: [0.57, 0.62],
       [LM.hipL]: [0.46, 0.68],
       [LM.hipR]: [0.56, 0.68],
-      [LM.kneeL]: [0.31, 0.76],
-      [LM.kneeR]: [0.66, 0.83],
-      [LM.ankleL]: [0.37, 0.93],
-      [LM.ankleR]: [0.73, 0.93],
+      [LM.kneeL]: [0.3, 0.74],
+      [LM.kneeR]: [0.64, 0.84],
+      [LM.ankleL]: [0.33, 0.93],
+      [LM.ankleR]: [0.74, 0.93],
     }),
   },
   "dabke-basic": {
@@ -285,10 +285,10 @@ function dabkePose(legs: Record<number, [number, number]>, dip = 0, sway = 0): P
     [LM.nose]: [0.5 + sway, 0.09 + dip],
     [LM.shoulderL]: [0.4 + sway, 0.19 + dip],
     [LM.shoulderR]: [0.6 + sway, 0.19 + dip],
-    [LM.elbowL]: [0.28 + sway, 0.24 + dip],
-    [LM.elbowR]: [0.72 + sway, 0.24 + dip],
-    [LM.wristL]: [0.24 + sway, 0.1 + dip],
-    [LM.wristR]: [0.76 + sway, 0.1 + dip],
+    [LM.elbowL]: [0.27 + sway, 0.23 + dip],
+    [LM.elbowR]: [0.73 + sway, 0.23 + dip],
+    [LM.wristL]: [0.25 + sway, 0.11 + dip],
+    [LM.wristR]: [0.75 + sway, 0.11 + dip],
     [LM.hipL]: [0.44 + sway, 0.47 + dip],
     [LM.hipR]: [0.56 + sway, 0.47 + dip],
     ...legs,
@@ -297,15 +297,15 @@ function dabkePose(legs: Record<number, [number, number]>, dip = 0, sway = 0): P
 
 const DABKE_KEYS: Pt[][] = [
   // 1 — cross left in front of right, weight transfers
-  dabkePose({ [LM.kneeL]: [0.55, 0.7], [LM.ankleL]: [0.6, 0.93], [LM.kneeR]: [0.57, 0.71], [LM.ankleR]: [0.56, 0.93] }, 0.008, 0.012),
+  dabkePose({ [LM.kneeL]: [0.52, 0.7], [LM.ankleL]: [0.55, 0.93], [LM.kneeR]: [0.57, 0.71], [LM.ankleR]: [0.58, 0.93] }, 0.008, 0.008),
   // 2 — right steps out to the side, opening the stance
   dabkePose({ [LM.kneeL]: [0.47, 0.7], [LM.ankleL]: [0.46, 0.93], [LM.kneeR]: [0.66, 0.7], [LM.ankleR]: [0.7, 0.93] }, 0, 0.02),
   // 3 — cross left in front again
-  dabkePose({ [LM.kneeL]: [0.58, 0.68], [LM.ankleL]: [0.64, 0.93], [LM.kneeR]: [0.6, 0.71], [LM.ankleR]: [0.62, 0.93] }, 0.008, 0.03),
+  dabkePose({ [LM.kneeL]: [0.54, 0.69], [LM.ankleL]: [0.58, 0.93], [LM.kneeR]: [0.6, 0.71], [LM.ankleR]: [0.61, 0.93] }, 0.008, 0.02),
   // 4 — right steps out again, traveling further
   dabkePose({ [LM.kneeL]: [0.5, 0.7], [LM.ankleL]: [0.5, 0.93], [LM.kneeR]: [0.68, 0.7], [LM.ankleR]: [0.72, 0.93] }, 0, 0.038),
   // 5 — lift the left knee high and kick forward
-  dabkePose({ [LM.kneeL]: [0.42, 0.52], [LM.ankleL]: [0.4, 0.74], [LM.kneeR]: [0.6, 0.7], [LM.ankleR]: [0.62, 0.93] }, -0.012, 0.02),
+  dabkePose({ [LM.kneeL]: [0.42, 0.55], [LM.ankleL]: [0.4, 0.76], [LM.kneeR]: [0.6, 0.7], [LM.ankleR]: [0.62, 0.93] }, -0.012, 0.02),
   // 6 — stomp the left foot down hard, torso dips with the stamp
   dabkePose({ [LM.kneeL]: [0.44, 0.72], [LM.ankleL]: [0.42, 0.94], [LM.kneeR]: [0.58, 0.72], [LM.ankleR]: [0.6, 0.93] }, 0.02, 0.008),
 ];
@@ -313,9 +313,9 @@ const DABKE_KEYS: Pt[][] = [
 // Ghazal: 6 basic counts + 3 strong right stomps (lift right, stomp right x3)
 const GHAZAL_KEYS: Pt[][] = [
   ...DABKE_KEYS,
-  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.66, 0.52], [LM.ankleR]: [0.68, 0.74] }, -0.012, 0.01),
+  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.65, 0.58], [LM.ankleR]: [0.67, 0.79] }, -0.01, 0.01),
   dabkePose({ [LM.kneeL]: [0.44, 0.72], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.64, 0.72], [LM.ankleR]: [0.66, 0.94] }, 0.02, 0.012),
-  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.66, 0.5], [LM.ankleR]: [0.68, 0.72] }, -0.014, 0.01),
+  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.65, 0.57], [LM.ankleR]: [0.67, 0.78] }, -0.012, 0.01),
 ];
 
 function dabkeGhostAt(cycle: number, intensity: number, ghazal = false): Pt[] {
@@ -325,14 +325,15 @@ function dabkeGhostAt(cycle: number, intensity: number, ghazal = false): Pt[] {
   const seg = pos * counts;
   const i = Math.floor(seg) % counts;
   const frac = seg - Math.floor(seg);
-  const eased = frac * frac * (3 - 2 * frac);
+  const raw = Math.min(1, Math.max(0, (frac - 0.18) / 0.64));
+  const eased = raw * raw * (3 - 2 * raw);
   const a = keys[i] ?? keys[0];
   const b = keys[(i + 1) % counts] ?? keys[0];
   if (!a || !b) return poseFrom(STAND);
   const pose = lerpPose(a, b, eased);
   // Hop bounce on every count; arms pump holding the line.
-  const hop = -0.016 * intensity * Math.sin(frac * Math.PI);
-  const pump = 0.02 * intensity * Math.sin(frac * Math.PI * 2);
+  const hop = -0.008 * intensity * Math.sin(frac * Math.PI);
+  const pump = 0.01 * intensity * Math.sin(frac * Math.PI * 2);
   for (const idx of [LM.nose, LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.elbowL, LM.elbowR]) {
     const pt = pose[idx];
     if (pt) pose[idx] = { x: pt.x, y: pt.y + hop, visibility: 1 };
@@ -353,8 +354,9 @@ export function ghostPoseAt(exerciseId: string, cycle: number): Pt[] {
   const move = GHOST_MOVES[exerciseId] ?? GHOST_MOVES.squat;
   if (!move) return poseFrom(STAND);
   const frac = cycle - Math.floor(cycle);
-  const t = (1 - Math.cos(frac * Math.PI * 2)) / 2; // smooth down-up
-  return lerpPose(move.a, move.b, t);
+  const cyc = (1 - Math.cos(frac * Math.PI * 2)) / 2; // smooth down-up
+  const t = Math.min(1, Math.max(0, (cyc - 0.14) / 0.72)); // hold start + peak poses
+  return lerpPose(move.a, move.b, t * t * (3 - 2 * t));
 }
 
 // ---- Demo body -------------------------------------------------------------

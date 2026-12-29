@@ -45,7 +45,7 @@ const EXERCISES: Exercise[] = [
     tagline: "ملك تمارين الرجلين، بالبيت وبدون أوزان",
     corrects: ["عمق النزول", "ركب داخلة لجوا", "ظهر منحني"],
     setup: "حط الجوال قدامك على كرسي أو طاولة، مش بعيد كتير، وخلي جسمك كله يبين من الراس للرجلين. انزل مع الشبح واطلع معه.",
-    cycleSec: 3.4,
+    cycleSec: 4.4,
     targets: [8, 12, 16],
     unit: "تكرار",
     level: "أساسي",
@@ -58,7 +58,7 @@ const EXERCISES: Exercise[] = [
     tagline: "صدر وكتف وترايسبس بوزن جسمك",
     corrects: ["خصر نازل", "خصر مرفوع زيادة", "نزول ناقص"],
     setup: "حط الجوال على الأرض بجنبك أو قدامك بزاوية، بحيث يبين جسمك كامل وانت بوضعية الضغط.",
-    cycleSec: 3.2,
+    cycleSec: 4.2,
     targets: [8, 12, 16],
     unit: "تكرار",
     level: "متوسط",
@@ -84,7 +84,7 @@ const EXERCISES: Exercise[] = [
     tagline: "توازن وقوة رجل وحدة كل مرة",
     corrects: ["ظهر مايل", "نزول ناقص"],
     setup: "حط الجوال قدامك مش بعيد كتير. خطوة لقدام، انزل مع الشبح، وارجع. بدّل الرجل كل مجموعة.",
-    cycleSec: 3.6,
+    cycleSec: 4.6,
     targets: [8, 12, 16],
     unit: "تكرار",
     level: "متوسط",
@@ -97,7 +97,7 @@ const EXERCISES: Exercise[] = [
     tagline: "الخطوة الشامية الأصلية ببطء: ست عدّات، تقطيع ورفعة ودقّة",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "توقيت الخطوة"],
     setup: "المرحلة الأولى والأسهل. حط الجوال قدامك وخلي رجليك يبينوا منيح. الشمالية ست عدّات: ١ قطّع شمالك قدام يمينك، ٢ خطوة يمين لبرّا، ٣ قطّع شمالك قدام يمينك مرة ثانية، ٤ خطوة يمين لبرّا، ٥ ارفع ركبتك الشمال واركل لقدام، ٦ ادقّها بالأرض بقوة. إيديك لفوق ماسك الصف مثل الشبح، والصف بيتحرك على جنب مع كل دورة.",
-    cycleSec: 3.6,
+    cycleSec: 5.2,
     targets: [24, 36, 48],
     unit: "خطوة صح",
     level: "مرحلة ١",
@@ -110,7 +110,7 @@ const EXERCISES: Exercise[] = [
     tagline: "نفس الست عدّات بدقّات أقوى ورفعة أعلى، مثل الشعراوية",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
     setup: "المرحلة الثانية: الشعراوية معروفة بخطواتها ودقّاتها القوية. نفس ست عدّات الشمالية، بس الرفعة أعلى والدقّة أقوى والإيقاع أسرع شوي. ركّز على العدّة الخامسة: ركبة عالية وركلة واضحة، والسادسة دقّة تهز الأرض وجسمك ينزل معها.",
-    cycleSec: 2.9,
+    cycleSec: 4.0,
     targets: [36, 48, 60],
     unit: "دقّة صح",
     level: "مرحلة ٢",
@@ -123,7 +123,7 @@ const EXERCISES: Exercise[] = [
     tagline: "ست عدّات وبعدها ثلاث دقّات قوية بالرجل اليمين، علامة الغزل",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
     setup: "المرحلة الثالثة: الغزل مميزة بثلاث دقّات قوية بالرجل اليمين. اعمل الست عدّات مثل ما تعلمت، وبعدها ثلاث عدّات زيادة: ارفع يمينك وادقّها، ارفع وادقّ، ارفع وادقّ أقوى وحدة. تسع عدّات بالدورة، ونيفاليا بتقيّم كل عدّة لحالها.",
-    cycleSec: 4.2,
+    cycleSec: 5.6,
     targets: [36, 54, 72],
     unit: "دقّة صح",
     level: "مرحلة ٣",
@@ -136,7 +136,7 @@ const EXERCISES: Exercise[] = [
     tagline: "أسرع مرحلة: ست عدّات نشيطة بقفزة خفيفة، بدها لياقة",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
     setup: "المرحلة الرابعة: الفره من أنشط أنواع الدبكة وبدها لياقة عالية. ست عدّات سريعة، قفزة خفيفة مع كل عدّة، رفعة عالية ودقّة قوية. حافظ على سلسلتك عشان الإيقاع يضل يسرع وما يوقف، وإذا تعبت ارجع لمرحلة أهدى.",
-    cycleSec: 2.1,
+    cycleSec: 3.0,
     targets: [48, 60, 72],
     unit: "دقّة صح",
     level: "مرحلة ٤",
@@ -325,18 +325,11 @@ function speak(text: string, interrupt = false, priority: VoicePriority = "norma
   if (!text.trim()) return;
   const item: VoiceItem = { text, priority, enqueuedAt: Date.now() };
   if (priority === "urgent") {
-    // Clear waiting normal lines; keep queued teach lines.
+    // Safety correction: never cut a clip mid-sentence. Drop stale
+    // praise/event lines, let the current sentence finish cleanly, then
+    // the stop paragraph plays next. Teach lines stay queued after it.
     for (let i = voiceQueue.length - 1; i >= 0; i--) if (voiceQueue[i]?.priority === "normal" || voiceQueue[i]?.priority === "event") voiceQueue.splice(i, 1);
-    if (voicePlaying && currentVoice) {
-      const interrupted = currentVoice;
-      if (interrupted.priority === "teach") {
-        interrupted.resumeAt = currentClip && !currentClip.paused ? currentClip.currentTime : 0;
-        voiceQueue.unshift(interrupted);
-      }
-      currentVoice = null;
-      voicePlaying = false;
-      try { currentClip?.pause(); window.speechSynthesis?.cancel(); } catch { /* ignore */ }
-    }
+    if (voiceQueue.some((q) => q.priority === "urgent")) return;
     voiceQueue.unshift(item);
   } else if (priority === "event") {
     // Event paragraphs (3-5 sentences) wait behind teach lines and never
@@ -863,7 +856,7 @@ function Auth({
           {tab === "register" ? "اعمل حسابك بنيفاليا وادخل الصف" : "أهلًا برجعتك لنيفاليا"}
         </h1>
         <p className="relative z-10 mt-2 text-sm text-[var(--dim)]">
-          أنا نيفاليا، مساعدتك ومدربتك هون. حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
+          {prefs.voice === "man" ? "أنا نيفاليا، مساعدك ومدربك هون." : "أنا نيفاليا، مساعدتك ومدربتك هون."} حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
           تقدر تتصفح المنصة بدون حساب، بس التدريب والكاميرا والجلسات والإعدادات بدها حساب رسمي مسجّل.
         </p>
       </div>
@@ -1023,6 +1016,74 @@ function GhostFigure({ exerciseId, size = 92 }: { exerciseId: string; size?: num
       style={{ width: size, height: size }}
       className="shrink-0"
     />
+  );
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: string }>;
+}
+let deferredInstall: BeforeInstallPromptEvent | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstall = e as BeforeInstallPromptEvent;
+    window.dispatchEvent(new Event("nivalia-installable"));
+  });
+}
+function InstallApp() {
+  const [canInstall, setCanInstall] = useState(Boolean(deferredInstall));
+  const [installed, setInstalled] = useState(
+    typeof window !== "undefined" && window.matchMedia("(display-mode: standalone)").matches,
+  );
+  const [showHelp, setShowHelp] = useState(false);
+  const isAndroid = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
+  useEffect(() => {
+    const onReady = () => setCanInstall(true);
+    const onInstalled = () => { setInstalled(true); setCanInstall(false); };
+    window.addEventListener("nivalia-installable", onReady);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("nivalia-installable", onReady);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+  if (installed) return null;
+  return (
+    <section className="glass-card mt-6 rounded-3xl p-5 text-center" aria-label="ثبّت تطبيق نيفاليا">
+      <h2 className="text-xl font-black">📲 ثبّت تطبيق نيفاليا على جوالك</h2>
+      <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-[var(--dim)]">
+        نزّل نيفاليا كتطبيق على شاشتك الرئيسية: بيفتح بملء الشاشة مثل أي تطبيق، وبيشتغل أسرع.
+      </p>
+      <button
+        type="button"
+        aria-label="ثبّت التطبيق"
+        onClick={async () => {
+          if (deferredInstall) {
+            await deferredInstall.prompt();
+            const choice = await deferredInstall.userChoice.catch(() => null);
+            if (choice?.outcome === "accepted") { setInstalled(true); deferredInstall = null; }
+          } else {
+            setShowHelp(true);
+          }
+        }}
+        className="btn-primary mt-4 rounded-full px-7 py-3.5 font-black text-[var(--on-accent)]"
+      >
+        ثبّت التطبيق
+      </button>
+      {showHelp && (
+        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-[var(--dim)]">
+          {isAndroid
+            ? "على أندرويد: ادعس قائمة النقاط الثلاث بمتصفح Chrome، بعدين «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، وأكّد التثبيت."
+            : "على آيفون: ادعس زر المشاركة بمتصفح Safari، بعدين «إضافة إلى الشاشة الرئيسية»، وأكّد."}
+        </p>
+      )}
+      <p className="mt-3 text-xs text-[var(--dim)]">
+        <a className="font-bold text-[var(--accent)]" href={`${import.meta.env.BASE_URL}nivalia.apk`} download>
+          أو نزّل ملف APK للأندرويد مباشرة
+        </a>
+      </p>
+    </section>
   );
 }
 
@@ -1284,6 +1345,7 @@ function Home({
           <span className="rounded-full border border-[var(--border)] px-3 py-1.5">فيديوك ما بيطلع من جوالك</span>
         </div>
       </header>
+      <InstallApp />
       <nav className="mt-8" aria-label="قوائم منصة نيفاليا">
         <h2 className="section-title text-2xl font-black">قوائم المنصة</h2>
         <p className="mt-1 text-sm text-[var(--dim)]">كل قسم بشاشته المستقلة، ادخل عليه من هون أو من التنقّل تحت.</p>
@@ -1533,11 +1595,22 @@ function cameraErrorMessage(err: unknown): string {
     return "الكاميرا مرفوضة. على الآيفون: افتح الإعدادات، بعدين Safari، بعدين الكاميرا واختر «سماح». وكمان تأكد من الإعدادات، الخصوصية والأمن، الكاميرا، إن Safari مسموح له. بعدين ارجع واضغط «جرّب الكاميرا مرة ثانية».";
   if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError")
     return "ما لقينا كاميرا أمامية جاهزة على جهازك. سكّر أي تطبيق ثاني بيستخدم الكاميرا وجرّب مرة ثانية، أو كمّل بالوضع التجريبي.";
+  if (name === "TimeoutError")
+    return "الكاميرا أخدت وقت طويل وما ردّت. سكّر أي تطبيق بيستخدمها، وبعدين اضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.";
   if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError")
     return "الكاميرا مشغولة أو ما قدرنا نقرأ صورتها. سكّر تطبيقات الكاميرا والمكالمات، وبعدين اضغط «جرّب الكاميرا مرة ثانية».";
   return "ما قدرنا نشغّل الكاميرا. تأكد إنك فاتح الرابط بـ Safari وإنك سامح للكاميرا، وبعدين جرّب مرة ثانية أو كمّل بالوضع التجريبي.";
 }
 
+let pendingCameraStream: MediaStream | null = null;
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      window.setTimeout(() => reject(new DOMException(label, "TimeoutError")), ms),
+    ),
+  ]);
+}
 async function requestFrontCamera(): Promise<MediaStream> {
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
     throw new DOMException("camera unavailable", "NotSupportedError");
@@ -1550,7 +1623,7 @@ async function requestFrontCamera(): Promise<MediaStream> {
   ];
   let lastError: unknown = null;
   for (const constraints of attempts) {
-    try { return await navigator.mediaDevices.getUserMedia(constraints); }
+    try { return await withTimeout(navigator.mediaDevices.getUserMedia(constraints), 12000, "camera timeout"); }
     catch (err) {
       lastError = err;
       const name = err instanceof Error ? err.name : "";
@@ -1575,7 +1648,7 @@ function Setup({
   const [testMode, setTestMode] = useState(false);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(1.35);
 
   return (
     <main className="page-enter mx-auto w-full max-w-3xl px-4 pb-32">
@@ -1706,8 +1779,9 @@ function Setup({
             // Ask inside the tap itself: iOS Safari can refuse getUserMedia
             // that is not tied to a user gesture. Permission is remembered
             // for this site, so the stage reopens the camera without asking.
-            const probe = await requestFrontCamera();
-            probe.getTracks().forEach((t) => t.stop());
+            // Keep this exact stream for the stage: stopping and reopening
+            // the camera immediately is what hung on iPhone.
+            pendingCameraStream = await requestFrontCamera();
             onStart(testMode ? "test" : "camera", target, speed);
           } catch (err) {
             setCameraError(cameraErrorMessage(err));
@@ -1959,7 +2033,7 @@ function Stage({
       prevBest: mode === "demo" ? null : prevBest,
     };
     if (!mutedRef.current) {
-      speak(pickEventVoice(result.score >= 80 ? "finish-high" : "finish-low"), true, "event");
+      speak(pickEventVoice(result.score >= 80 ? "finish-high" : "finish-low", prefs.voice), true, "event");
     }
     saveRef.current.mutate(result);
     onFinish(result);
@@ -1971,7 +2045,7 @@ function Stage({
     engineRef.current = freshEngine(speed);
     ghostAlphaRef.current = mode === "test" ? 0 : 0.9;
     setHud((h) => ({ ...h, reps: 0, score: 100, feedback: "من الأول! قلّد الشبح", feedbackKind: "info" }));
-    if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
+    if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
   }, [mode, speed]);
 
   // ---- camera + model ------------------------------------------------------
@@ -1983,7 +2057,8 @@ function Stage({
     (async () => {
       let stream: MediaStream;
       try {
-        stream = await requestFrontCamera();
+        stream = pendingCameraStream ?? (await requestFrontCamera());
+        pendingCameraStream = null;
       } catch (err) {
         if (cancelled) return;
         setCamState("error");
@@ -2025,10 +2100,10 @@ function Stage({
       // slow/failed model never reads as "the camera does not work".
       setCamStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
       try {
-        const vision = await import("@mediapipe/tasks-vision");
-        const fileset = await vision.FilesetResolver.forVisionTasks(
+        const vision = await withTimeout(import("@mediapipe/tasks-vision"), 20000, "model timeout");
+        const fileset = await withTimeout(vision.FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
-        );
+        ), 25000, "model timeout");
         const makeLandmarker = (delegate: "GPU" | "CPU") =>
           vision.PoseLandmarker.createFromOptions(fileset, {
             baseOptions: {
@@ -2040,16 +2115,16 @@ function Stage({
             numPoses: 1,
           });
         let landmarker;
-        try { landmarker = await makeLandmarker("GPU"); }
-        catch { landmarker = await makeLandmarker("CPU"); }
+        try { landmarker = await withTimeout(makeLandmarker("GPU"), 25000, "model timeout"); }
+        catch { landmarker = await withTimeout(makeLandmarker("CPU"), 25000, "model timeout"); }
         if (cancelled) { landmarker.close(); return; }
         landmarkerRef.current = landmarker;
         setCamState("ready");
-        if (!mutedRef.current) speak(pickEventVoice("intro"), true, "event");
+        if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
       } catch {
         if (cancelled) return;
         setCamState("error");
-        setCamError("الكاميرا اشتغلت، بس نموذج تتبع الجسم ما نزّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.");
+        setCamError("الكاميرا اشتغلت، بس نموذج تتبع الجسم أخد وقت طويل وما كمّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.");
       }
     })();
     return () => {
@@ -2098,16 +2173,26 @@ function Stage({
         const gap = category === "praise" || category === "streak" ? 16000 : 14000;
         if (now - lastSaid > gap) {
           eng.lastSpoken.set(category, now);
-          speak(pickEventVoice(category), false, "event");
+          speak(pickEventVoice(category, prefs.voice), false, "event");
         }
       }
     };
 
     const noteError = (msg: string) => {
       const eng = engineRef.current;
+      const firstThisRep = eng.repErrors.size === 0;
       eng.repErrors.add(msg);
       eng.errorCounts.set(msg, (eng.errorCounts.get(msg) ?? 0) + 1);
-      sayFeedback(msg, "bad", true);
+      sayFeedback(msg, "bad", false);
+      // Direct correction with safety warning, no praise before it.
+      if (firstThisRep && !mutedRef.current) {
+        const nowMs = performance.now();
+        const lastSafety = eng.lastSpoken.get("safety") ?? 0;
+        if (nowMs - lastSafety > 30000) {
+          eng.lastSpoken.set("safety", nowMs);
+          speak(pickEventVoice("correct:stop", prefs.voice), true, "urgent");
+        }
+      }
     };
 
     const frame = () => {
@@ -2140,10 +2225,10 @@ function Stage({
         // exactly that phase (lift, then stomp, per leg for dabke).
         // Hold the phase until its full narration finishes: teach clips run
         // 10-14s, so a fixed 3.4s step was cutting sentences mid-word.
-        if (!isVoiceBusy() || teachStepRef.current < 0) teachTRef.current += dt / 5.2;
+        if (!isVoiceBusy() || teachStepRef.current < 0) teachTRef.current += dt / 7.5;
         const step = Math.floor(teachTRef.current);
         const phaseFrac = teachTRef.current - step;
-        const move = Math.max(0, Math.min(1, (phaseFrac - 0.45) / 0.55));
+        const move = Math.max(0, Math.min(1, (phaseFrac - 0.55) / 0.45));
         if (isDabke && exercise.id === "dabke-basic") {
           // Map teach phases to ghost cycles so words and legs match:
           // 0 lift R, 1 stomp R, 2 lift L, 3 stomp L, 4 arms hold,
@@ -2173,7 +2258,7 @@ function Stage({
           eng.lastStepIndex = -1;
           startedRef.current = true;
           setStarted(true);
-          if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
+          if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
           setHud((h) => ({
             ...h,
             feedback: "دورك! ادقّ مع الشبح بسرعة طبيعية",
@@ -2292,7 +2377,7 @@ function Stage({
           if (now - lastSaid > 26000) {
             envSpokenRef.current.set(framing, now);
             const cat = framing.includes("بعيد") ? "framing:far" : framing.includes("قريب") ? "framing:close" : "framing:cut";
-            speak(pickEventVoice(cat), false, "event");
+            speak(pickEventVoice(cat, prefs.voice), false, "event");
           }
         }
         if (!startedRef.current && !pausedRef.current) {
@@ -2312,7 +2397,7 @@ function Stage({
               } else {
                 startedRef.current = true;
                 setStarted(true);
-                if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
+                if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
               }
             }
           } else {
@@ -2407,7 +2492,7 @@ function Stage({
               if (now - lastSaid > 26000) {
                 envSpokenRef.current.set(hint, now);
                 const cat = hint.includes("تهتز") ? "env:shake" : hint.includes("مش منيحة") ? "env:dark" : hint.includes("قوية زيادة") ? "env:bright" : "env:tilt";
-                speak(pickEventVoice(cat), false, "event");
+                speak(pickEventVoice(cat, prefs.voice), false, "event");
               }
             }
           }
@@ -2479,10 +2564,10 @@ function Stage({
           const rng = (f: (x: ActivitySample) => number) =>
             sm.length ? Math.max(...sm.map(f)) - Math.min(...sm.map(f)) : 0;
           if (
-            rng((x) => x.knee) > 20 ||
-            rng((x) => x.elbow) > 20 ||
-            rng((x) => x.hipY) > 0.028 ||
-            rng((x) => x.ankleDiff) > 0.055
+            rng((x) => x.knee) > 11 ||
+            rng((x) => x.elbow) > 11 ||
+            rng((x) => x.hipY) > 0.015 ||
+            rng((x) => x.ankleDiff) > 0.032
           ) {
             hasMovedRef.current = true;
           }
@@ -2502,7 +2587,10 @@ function Stage({
         // detected activity matches the required exercise. Still, unknown,
         // noise, or a different exercise all keep the gate closed.
         const confirmed = detected === expected;
-        const gateClosed = !confirmed;
+        // Generous gate: a real learner moving imperfectly ("other") still
+        // counts. Only a confirmed different exercise, or standing still,
+        // closes the gate.
+        const gateClosed = wrongConfirmed || detected === "still" || !hasMovedRef.current;
 
         if (gateClosed) {
           // Waiting / wrong-exercise state: freeze counting and corrections.
@@ -2513,14 +2601,14 @@ function Stage({
               : `أنا شايفك، ابدأ الحركة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "info", false);
             if (!mutedRef.current) {
-              speak(pickEventVoice(hasMovedRef.current ? `stopped:${exercise.id}` : "waiting"), false, "event");
+              speak(pickEventVoice(hasMovedRef.current ? `stopped:${exercise.id}` : "waiting", prefs.voice), false, "event");
             }
           }
           if (wrongConfirmed && now - lastWrongWarnRef.current > 20000) {
             lastWrongWarnRef.current = now;
             const msg = `اللي بتعمله غلط، هاد ${ACTIVITY_NAMES[detected]}! اعمل التمرين المطلوب على الشاشة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "bad", false);
-            if (!mutedRef.current) speak(pickEventVoice(`wrong:${exercise.id}`), true, "urgent");
+            if (!mutedRef.current) speak(pickEventVoice("safety", prefs.voice), true, "urgent");
             eng.errorCounts.set(
               `عمل تمرين غلط بدل ${exercise.name}`,
               (eng.errorCounts.get(`عمل تمرين غلط بدل ${exercise.name}`) ?? 0) + 1,
@@ -2859,6 +2947,16 @@ function Stage({
           </div>
         )}
 
+        {exercise.kind === "steps" && (started || teaching) && (
+          <div className="absolute inset-x-0 top-[7.5rem] mx-auto w-fit rounded-full bg-black/70 px-5 py-2 text-base font-black text-[var(--accent)] backdrop-blur-sm" role="status">
+            {(() => {
+              const countsPer = exercise.id === "dabke-pro" ? 9 : 6;
+              const count = ((Math.floor(engineRef.current.cycle * countsPer) % countsPer) + countsPer) % countsPer;
+              const labels = ["١ · قطّع شمالك قدام يمينك", "٢ · خطوة يمينك لبرّا", "٣ · قطّع شمالك قدام يمينك", "٤ · خطوة يمينك لبرّا", "٥ · ارفع ركبتك الشمال", "٦ · ادقّ شمالك بالأرض", "٧ · ارفع يمينك وادقّها", "٨ · ارفع يمينك وادقّها", "٩ · دقّة يمين قوية"];
+              return labels[count] ?? "";
+            })()}
+          </div>
+        )}
         {mode !== "test" && (
           <div className="absolute bottom-3 start-3 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold backdrop-blur-sm">
             <span className="flex items-center gap-2">
@@ -2902,6 +3000,17 @@ function Stage({
               <p className="mt-2 text-sm text-[var(--dim)]">
                 إذا طلب الآيفون إذن الكاميرا، اختر «سماح». أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
               </p>
+              <div className="mx-auto mt-4 h-2 w-56 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+                <div className="progress-shimmer h-full w-2/3 rounded-full" />
+              </div>
+              <div className="mt-5 flex flex-col gap-2">
+                <button type="button" onClick={() => { unlockVoice(); pendingCameraStream?.getTracks().forEach((t) => t.stop()); pendingCameraStream = null; setCamAttempt((n) => n + 1); }} className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]">
+                  جرّب الكاميرا مرة ثانية
+                </button>
+                <button type="button" onClick={onDemo} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black">
+                  كمّل بالوضع التجريبي بدون كاميرا
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -3134,14 +3243,14 @@ function classifyActivity(samples: ActivitySample[]): Activity {
       signChanges++;
     }
   }
-  if (horizontalShare > 0.6) {
-    return elbowRange > 32 ? "pushup" : "plank";
+  if (horizontalShare > 0.45) {
+    return elbowRange > 18 ? "pushup" : "plank";
   }
-  if (signChanges >= 2 && ankleRange > 0.07 && kneeRange < 80) return "dabke";
-  if (kneeRange > 30 && hipRange > 0.03) {
-    return asymAvg > 26 ? "lunge" : "squat";
+  if (signChanges >= 1 && ankleRange > 0.04 && kneeRange < 90) return "dabke";
+  if (kneeRange > 16 && hipRange > 0.015) {
+    return asymAvg > 30 ? "lunge" : "squat";
   }
-  if (kneeRange < 14 && elbowRange < 14 && hipRange < 0.02 && ankleRange < 0.045) {
+  if (kneeRange < 9 && elbowRange < 9 && hipRange < 0.012 && ankleRange < 0.03) {
     return "still";
   }
   return "other";
@@ -3194,8 +3303,12 @@ function evaluate(
     eng.reps += 1;
     eng.qualitySum += Math.max(0, Math.min(100, quality));
     eng.qualityCount += 1;
-    const enc = ENC[eng.reps % ENC.length] ?? "ممتاز!";
-    hooks.sayFeedback(`${enc} ${eng.reps}`, "good", true);
+    if (eng.repErrors.size === 0) {
+      const enc = ENC[eng.reps % ENC.length] ?? "ممتاز!";
+      hooks.sayFeedback(`${enc} ${eng.reps}`, "good", true);
+    } else {
+      hooks.sayFeedback(`انحسبت ${eng.reps}، بس صلّح وضعيتك قبل اللي بعدها`, "bad", false);
+    }
     eng.repErrors.clear();
     eng.minAngle = 999;
     if (eng.reps >= hooks.target) hooks.onTargetReached();
@@ -3224,11 +3337,11 @@ function evaluate(
         hooks.noteError("ظهرك مستقيم، لا تميل لقدام");
       }
     }
-    if (eng.phase === "up" && angle < 130) eng.phase = "down";
-    if (eng.phase === "down" && angle > 155) {
+    if (eng.phase === "up" && angle < 152) eng.phase = "down";
+    if (eng.phase === "down" && angle > 162) {
       eng.phase = "up";
-      let quality = eng.minAngle <= 88 ? 100 : eng.minAngle <= 105 ? 85 : eng.minAngle <= 118 ? 68 : 45;
-      if (eng.minAngle > 112) hooks.noteError("انزل أكثر، النزول ناقص");
+      let quality = eng.minAngle <= 95 ? 100 : eng.minAngle <= 115 ? 88 : eng.minAngle <= 132 ? 74 : 60;
+      if (eng.minAngle > 128) hooks.noteError("انزل أكثر، النزول ناقص");
       quality -= eng.repErrors.size * 14;
       countRep(quality);
     }
@@ -3237,27 +3350,27 @@ function evaluate(
     const elbowR = angleDeg(p(LM.shoulderR), p(LM.elbowR), p(LM.wristR));
     const angle = (elbowL + elbowR) / 2;
     eng.minAngle = Math.min(eng.minAngle, angle);
-    if (sag > 0.045) {
+    if (sag > 0.07) {
       ok = false;
       hooks.noteError("ارفع خصرك، جسمك خط واحد");
-    } else if (sag < -0.065) {
+    } else if (sag < -0.09) {
       ok = false;
       hooks.noteError("نزّل خصرك شوي، لا ترفعه زيادة");
     }
-    if (eng.phase === "up" && angle < 105) eng.phase = "down";
-    if (eng.phase === "down" && angle > 148) {
+    if (eng.phase === "up" && angle < 140) eng.phase = "down";
+    if (eng.phase === "down" && angle > 152) {
       eng.phase = "up";
-      let quality = eng.minAngle <= 82 ? 100 : eng.minAngle <= 98 ? 85 : eng.minAngle <= 112 ? 65 : 45;
-      if (eng.minAngle > 108) hooks.noteError("انزل أكثر بصدرك، النزول ناقص");
+      let quality = eng.minAngle <= 90 ? 100 : eng.minAngle <= 110 ? 88 : eng.minAngle <= 125 ? 72 : 60;
+      if (eng.minAngle > 122) hooks.noteError("انزل أكثر بصدرك، النزول ناقص");
       quality -= eng.repErrors.size * 14;
       countRep(quality);
     }
   } else if (exercise.id === "plank") {
     eng.totalTime += dt;
-    if (sag > 0.04) {
+    if (sag > 0.065) {
       ok = false;
       hooks.noteError("خصرك نازل! ارفعه وخلي جسمك خط واحد");
-    } else if (sag < -0.06) {
+    } else if (sag < -0.085) {
       ok = false;
       hooks.noteError("خصرك مرفوع زيادة، نزّله شوي");
     } else {
@@ -3280,8 +3393,8 @@ function evaluate(
     const ankleR = p(LM.ankleR);
     const bodyH = Math.max(0.25, ankleMid.y - shoulderMid.y);
     const liftThreshold = Math.max(
-      0.032,
-      bodyH * (exercise.id === "dabke-basic" ? 0.075 : 0.12),
+      0.018,
+      bodyH * (exercise.id === "dabke-basic" ? 0.04 : 0.065),
     );
     const kneeDiff = p(LM.kneeL).y - p(LM.kneeR).y;
     const liftDiff =
@@ -3290,8 +3403,8 @@ function evaluate(
         : kneeDiff * 1.25;
     const leftLifted = liftDiff < -liftThreshold;
     const rightLifted = liftDiff > liftThreshold;
-    const crossed = ankleL.x > ankleR.x - 0.01;
-    const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.16;
+    const crossed = ankleL.x > ankleR.x - 0.07;
+    const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.1;
     if (count >= 6 && rightLifted) eng.stepLiftSeen = true;
     const countDone =
       count === 0 || count === 2
@@ -3317,7 +3430,7 @@ function evaluate(
             eng.stepFirstLiftFrac >= 0
               ? Math.max(0, 25 - Math.abs(eng.stepFirstLiftFrac - 0.45) * 45)
               : 12;
-          quality = 50 + heightScore + timingScore;
+          quality = 62 + heightScore * 0.7 + timingScore * 0.6;
           eng.beatsGood += 1;
           eng.streak += 1;
           eng.bestStreak = Math.max(eng.bestStreak, eng.streak);
@@ -3364,7 +3477,8 @@ function evaluate(
       eng.stepFirstLiftFrac = -1;
       eng.stepLiftSeen = false;
     }
-    if (countDone) {
+    const partialMove = Math.abs(liftDiff) > liftThreshold * 0.55 || crossed || stanceWide;
+    if (countDone || (exercise.id === "dabke-basic" && partialMove && !wrongFoot)) {
       if (!eng.stepGood) eng.stepFirstLiftFrac = stepFrac;
       eng.stepGood = true;
       eng.stepBestLift = Math.max(eng.stepBestLift, Math.abs(liftDiff));
