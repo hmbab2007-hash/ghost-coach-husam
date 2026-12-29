@@ -540,6 +540,53 @@ export const EN: Record<string, string> = {
     "Your settings are saved in your account and apply on any device you log in from.",
   "اللغة والمظهر والصوت": "Language, appearance & voice",
   "غيّر لغة المنصة وصوت نيفاليا والداكن والفاتح": "Change platform language, Nivalia's voice, dark and light",
+  // install app, auth details, camera, stage counts (completeness fix)
+  "📲 ثبّت تطبيق نيفاليا على جوالك": "📲 Install the Nivalia app on your phone",
+  "ثبّت تطبيق نيفاليا": "Install the Nivalia app",
+  "ثبّت التطبيق": "Install the app",
+  "نزّل نيفاليا كتطبيق على شاشتك الرئيسية: بيفتح بملء الشاشة مثل أي تطبيق، وبيشتغل أسرع.":
+    "Get Nivalia as an app on your home screen: it opens full-screen like any app and runs faster.",
+  "أو نزّل ملف APK للأندرويد مباشرة": "Or download the Android APK directly",
+  "على أندرويد: ادعس قائمة النقاط الثلاث بمتصفح Chrome، بعدين «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، وأكّد التثبيت.":
+    "On Android: tap the three-dot menu in Chrome, then Install app or Add to Home screen, and confirm.",
+  "على آيفون: ادعس زر المشاركة بمتصفح Safari، بعدين «إضافة إلى الشاشة الرئيسية»، وأكّد.":
+    "On iPhone: tap the Share button in Safari, then Add to Home Screen, and confirm.",
+  "أنا نيفاليا، مساعدك ومدربك هون.": "I'm Nivalia, your assistant and coach here.",
+  "أنا نيفاليا، مساعدتك ومدربتك هون.": "I'm Nivalia, your assistant and coach here.",
+  "نسيت كلمة المرور": "Forgot password",
+  "ما قدرنا نبعت رمز الاسترجاع، جرّب مرة ثانية": "We could not send the recovery code, try again",
+  "انغيّرت كلمة مرورك بنجاح. هسا سجّل دخولك بكلمة المرور الجديدة.":
+    "Your password was changed. Now log in with your new password.",
+  "اخترت جيميلك": "You chose your Gmail",
+  ". ضل خطوة وحدة: عيّن كلمة مرور للمنصة وحط تاريخ ميلادك وتفاصيلك الأساسية عشان تقدر تسترجع حسابك لو نسيت كلمة المرور، وبعدها بيكمل إنشاء حسابك.":
+    ". One step left: set a platform password and enter your date of birth and basic details so you can recover your account if you forget your password, then your account creation completes.",
+  "استعمال المنصة": "using the platform",
+  "فتح جلساتك وتقدمك": "opening your sessions and progress",
+  "فتح حسابك وإعداداتك": "opening your account and settings",
+  "بدء التدريب": "starting training",
+  "بدء أول تدريب": "starting your first training",
+  "حفظ تقدمك وجلساتك": "saving your progress and sessions",
+  "قوائم منصة نيفاليا": "Nivalia platform menus",
+  "الكاميرا أخدت وقت طويل وما ردّت. سكّر أي تطبيق بيستخدمها، وبعدين اضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.":
+    "The camera took too long and did not respond. Close any app using it, then tap Try the camera again, or continue in demo mode without a camera.",
+  "الكاميرا اشتغلت، بس نموذج تتبع الجسم أخد وقت طويل وما كمّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.":
+    "The camera started, but the body-tracking model took too long. Check your internet the first time and tap Try the camera again, or continue in demo mode without a camera.",
+  "بعيد": "Far",
+  "قريب": "Close",
+  "أول شي شوف الشبح واتعلّم الحركة": "First watch the ghost and learn the move",
+  "تهتز": "shaking",
+  "مش منيحة": "not good",
+  "قوية زيادة": "too strong",
+  "١ · قطّع شمالك قدام يمينك": "1 · Cross your left in front of your right",
+  "٢ · خطوة يمينك لبرّا": "2 · Step your right out",
+  "٣ · قطّع شمالك قدام يمينك": "3 · Cross your left in front of your right",
+  "٤ · خطوة يمينك لبرّا": "4 · Step your right out",
+  "٥ · ارفع ركبتك الشمال": "5 · Lift your left knee",
+  "٦ · ادقّ شمالك بالأرض": "6 · Stomp your left down",
+  "٧ · ارفع يمينك وادقّها": "7 · Lift your right and stomp it",
+  "٨ · ارفع يمينك وادقّها": "8 · Lift your right and stomp it",
+  "٩ · دقّة يمين قوية": "9 · Strong right stomp",
+  "ن": "N",
   // server messages
   "ما عندك حساب مسجل في نيفاليا بعد. اعمل حسابك أولًا من تسجيل حساب جديد، وبعدها سجل دخولك.":
     "You do not have a Nivalia account yet. Create your account first from Sign up, then log in.",
@@ -603,6 +650,18 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/^افتحها بإتقان ٧٠٪ في المرحلة اللي قبلها \(حاليًا (\d+)٪\)$/, "Unlock it with 70% mastery in the previous stage (currently $1%)"],
   [/^هاي المرحلة مقفولة هسا\. اخلص (.+) بإتقان ٧٠٪ على الأقل وبتفتح لحالها\. إتقانك الحالي فيها (\d+)٪\.$/,
     "This stage is locked. Finish $1 with at least 70% mastery and it opens by itself. Your current mastery there is $2%."],
+  [/^تقدر تتصفح نيفاليا وتتعرف عليها بدون حساب، بس (.+) بده حساب رسمي\. اعمل حسابك أولًا أو سجّل دخولك، وبعدها كمّل عطول\.$/,
+    "You can browse Nivalia without an account, but $1 needs an official account. Create your account first or log in, then continue right away."],
+  [/^بدء تدريب (.+) وتشغيل الكاميرا$/, "starting $1 training and turning on the camera"],
+  [/^اللي بتعمله غلط، هاد (.+)! اعمل التمرين المطلوب على الشاشة: (.+) مثل الشبح$/,
+    "What you are doing is wrong, that is $1! Do the exercise on screen: $2 like the ghost"],
+  [/^عمل تمرين غلط بدل (.+)$/, "Did the wrong exercise instead of $1"],
+  [/^انحسبت (\d+)، بس صلّح وضعيتك قبل اللي بعدها$/, "Counted $1, but fix your form before the next one"],
+  [/^مع نيفاليا NIVALIA حمّلت مهارة بجسمي: (.+) — (\d+) (.+) بإتقان (\d+)٪( وبدون الشبح)?\. الشبح بيعلّمك وبعدين بيختفي\.$/,
+    "With NIVALIA I downloaded a skill into my body: $1 — $2 $3 at $4% mastery$5. The ghost teaches you, then disappears."],
+  [/^قرب يختفي$/, "almost gone"],
+  [/^لسا ظاهر معك$/, "still with you"],
+  [/^وبدون الشبح$/, " without the ghost"],
 ];
 
 const PRAISE_EN: Record<string, string> = {
@@ -632,7 +691,12 @@ export function translateText(text: string): string {
       }
     }
   }
-  if (!out) return text;
+  if (!out) {
+    // Arabic-Indic digits become Western digits in English.
+    const digits = trimmed.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    if (digits !== trimmed && !/[\u0600-\u06FF]/.test(digits)) return lead + digits + trail;
+    return text;
+  }
   return lead + out + trail;
 }
 

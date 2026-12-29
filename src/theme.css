@@ -340,7 +340,9 @@ body {
 }
 .platform-bottom-nav {
   position:fixed; z-index:50;
-  inset-inline:50%; transform:translateX(50%);
+  /* Direction-independent centering: inset-inline+translateX(50%) only
+     centers in RTL and pushed the menus off-screen in English (LTR). */
+  left:50%; transform:translateX(-50%);
   bottom:calc(env(safe-area-inset-bottom) + .65rem);
   width:min(calc(100% - 1.25rem), 34rem);
   display:grid; grid-template-columns:repeat(5,1fr); gap:.2rem;
