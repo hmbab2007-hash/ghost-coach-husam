@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PoseLandmarker } from "@mediapipe/tasks-vision";
-import { api, type ApiResponse } from "./api";
+import { api, type ApiResponse, GOOGLE_CLIENT_ID } from "./api";
 import gymHero from "./assets/gym-hero.webp";
 import { clipByKey } from "./voiceClips";
 import {
@@ -171,9 +171,16 @@ const DABKE_TEACH = TEACH_LINES.dabke ?? [];
 // ------------------------------------------------------------------- speech
 
 let currentClip: HTMLAudioElement | null = null;
-let clipStartedAt = 0;
 let voiceUnlocked = false;
 let clipGeneration = 0;
+
+type VoicePriority = "teach" | "normal" | "urgent";
+interface VoiceItem { text: string; priority: VoicePriority; enqueuedAt: number; resumeAt?: number }
+const voiceQueue: VoiceItem[] = [];
+let currentVoice: VoiceItem | null = null;
+let voicePlaying = false;
+
+function isVoiceBusy() { return voicePlaying || voiceQueue.length > 0; }
 
 // iOS only allows audio that was unlocked inside a user tap. Reuse one
 // element and unlock it on the start tap so later coach clips can play.
@@ -191,7 +198,7 @@ function unlockVoice() {
     currentClip.muted = true;
     void currentClip.play().then(() => {
       voiceUnlocked = true;
-      if (gen !== clipGeneration || !currentClip) return;
+      if (gen !== clipGeneration || !currentClip || voicePlaying) return;
       currentClip.pause(); currentClip.currentTime = 0; currentClip.muted = false; currentClip.volume = 1;
     }).catch(() => { if (currentClip) currentClip.muted = false; });
     for (const k of ["ممتاز!","هيك الصح!","قوي!","كمّل هيك!","وحش!"]) {
@@ -202,7 +209,6 @@ function unlockVoice() {
 
 function clipKeyFor(text: string): string | null {
   if (clipByKey.has(text)) return text;
-  // Dynamic variants collapse onto their recorded base phrase.
   const praise = text.match(/^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)\s*\d+/);
   if (praise?.[1]) return praise[1];
   if (/^ثابت!/.test(text)) return "ثابت!";
@@ -213,46 +219,45 @@ function clipKeyFor(text: string): string | null {
   return null;
 }
 
-function speak(text: string, interrupt = false) {
+function playNextVoice() {
+  if (voicePlaying) return;
+  const now = Date.now();
+  // Drop stale praise/normal lines instead of letting them pile up and
+  // talk over the lesson minutes later. Teach lines never expire.
+  while (voiceQueue.length && voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) voiceQueue.shift();
+  const item = voiceQueue.shift();
+  if (!item) return;
+  currentVoice = item;
+  voicePlaying = true;
+  const done = () => {
+    if (currentVoice !== item) return;
+    currentVoice = null;
+    voicePlaying = false;
+    playNextVoice();
+  };
   try {
-    const key = clipKeyFor(text);
+    const key = clipKeyFor(item.text);
     const url = key ? clipByKey.get(key) : undefined;
     if (url) {
-      // Long teach clips must not swallow live praise/corrections: a clip
-      // older than 2.2s yields to the newest coaching line.
-      const stale = Date.now() - clipStartedAt > 900;
-      if (currentClip && !currentClip.paused && !interrupt && !stale) return;
-      window.speechSynthesis?.cancel();
       if (!currentClip) currentClip = new Audio();
-      currentClip.pause();
-      currentClip.src = url;
-      currentClip.muted = false;
-      currentClip.volume = 1;
-      currentClip.currentTime = 0;
+      const clip = currentClip;
       clipGeneration++;
-      clipStartedAt = Date.now();
-      void currentClip.play().catch(() => undefined);
+      clip.onended = done;
+      clip.onerror = done;
+      clip.src = url;
+      clip.muted = false;
+      clip.volume = 1;
+      clip.currentTime = item.resumeAt ?? 0;
+      void clip.play().catch(done);
       return;
     }
-    // Fallback for unrecorded text: best available Arabic device voice,
-    // with dialect words rewritten so it pronounces them correctly.
     const synth = window.speechSynthesis;
-    if (!synth) return;
-    if (interrupt) synth.cancel();
-    if (synth.speaking && !interrupt) return;
-    const spoken = text
-      .replace(/هسا/g, "الآن")
-      .replace(/هيك/g, "هكذا")
-      .replace(/عشان/g, "حتى")
-      .replace(/ما عم/g, "لا")
-      .replace(/بدك/g, "تريد")
-      .replace(/يلا/g, "هيا")
-      .replace(/شوي/g, "قليلًا")
-      .replace(/كتير/g, "كثيرًا")
-      .replace(/منيح/g, "جيد")
-      .replace(/رجليك/g, "قدميك")
-      .replace(/رجلك/g, "قدمك")
-      .replace(/إيديك/g, "يديك")
+    if (!synth) { done(); return; }
+    const spoken = item.text
+      .replace(/هسا/g, "الآن").replace(/هيك/g, "هكذا").replace(/عشان/g, "حتى")
+      .replace(/ما عم/g, "لا").replace(/بدك/g, "تريد").replace(/يلا/g, "هيا")
+      .replace(/شوي/g, "قليلًا").replace(/كتير/g, "كثيرًا").replace(/منيح/g, "جيد")
+      .replace(/رجليك/g, "قدميك").replace(/رجلك/g, "قدمك").replace(/إيديك/g, "يديك")
       .replace(/شوف/g, "انظر إلى");
     const u = new SpeechSynthesisUtterance(spoken);
     u.lang = "ar-SA";
@@ -263,22 +268,64 @@ function speak(text: string, interrupt = false) {
       voices.find((v) => v.lang.toLowerCase() === "ar-sa") ??
       voices[0];
     if (best) u.voice = best;
+    u.onend = done;
+    u.onerror = done;
     synth.speak(u);
-  } catch {
-    /* voice is best-effort */
+  } catch { done(); }
+}
+
+/**
+ * Voice queue rules (Husam: teach lines were being cut mid-sentence):
+ * - teach lines always play to the end, in order, never interrupted by
+ *   praise/corrections/environment hints (those wait or expire).
+ * - only an urgent correction (wrong exercise) may interrupt, and the
+ *   interrupted teach line resumes right after it.
+ * - interrupt=true from legacy callers means "important", not "cut now":
+ *   it jumps ahead of normal lines but never cuts a teach line.
+ */
+function speak(text: string, interrupt = false, priority: VoicePriority = "normal") {
+  if (!text.trim()) return;
+  const item: VoiceItem = { text, priority, enqueuedAt: Date.now() };
+  if (priority === "urgent") {
+    // Clear waiting normal lines; keep queued teach lines.
+    for (let i = voiceQueue.length - 1; i >= 0; i--) if (voiceQueue[i]?.priority === "normal") voiceQueue.splice(i, 1);
+    if (voicePlaying && currentVoice) {
+      const interrupted = currentVoice;
+      if (interrupted.priority === "teach") {
+        interrupted.resumeAt = currentClip && !currentClip.paused ? currentClip.currentTime : 0;
+        voiceQueue.unshift(interrupted);
+      }
+      currentVoice = null;
+      voicePlaying = false;
+      try { currentClip?.pause(); window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+    }
+    voiceQueue.unshift(item);
+  } else if (priority === "teach") {
+    voiceQueue.push(item);
+  } else if (interrupt) {
+    const firstNormal = voiceQueue.findIndex((q) => q.priority === "normal");
+    if (firstNormal >= 0) voiceQueue.splice(firstNormal, 0, item); else voiceQueue.push(item);
+  } else {
+    if (voiceQueue.some((q) => q.text === text)) return;
+    voiceQueue.push(item);
+    while (voiceQueue.filter((q) => q.priority === "normal").length > 3) {
+      const idx = voiceQueue.findIndex((q) => q.priority === "normal");
+      if (idx < 0) break;
+      voiceQueue.splice(idx, 1);
+    }
   }
+  playNextVoice();
 }
 
 function stopSpeaking() {
   try {
-    if (currentClip) {
-      currentClip.pause();
-      currentClip.currentTime = 0;
-    }
+    voiceQueue.length = 0;
+    currentVoice = null;
+    voicePlaying = false;
+    clipGeneration++;
+    if (currentClip) { currentClip.pause(); currentClip.currentTime = 0; }
     window.speechSynthesis?.cancel();
-  } catch {
-    /* ignore */
-  }
+  } catch { /* ignore */ }
 }
 
 interface RecognitionLike {
@@ -432,6 +479,7 @@ export function App() {
           authToken={authToken}
           prevBest={sessions.data?.bestByExercise[screen.exercise.id] ?? null}
           onExit={() => setScreen({ name: "home" })}
+          onDemo={() => setScreen({ name: "stage", exercise: screen.exercise, mode: "demo", target: screen.target, speed: screen.speed })}
           onFinish={(result) => setScreen({ name: "result", result })}
         />
       )}
@@ -522,6 +570,62 @@ function Auth({
   const [birthdate, setBirthdate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return;
+    let cancelled = false;
+    const renderGoogleButton = () => {
+      if (cancelled || !window.google || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        callback: async (response) => {
+          if (!response.credential) {
+            setError("ما وصلنا تأكيد من جيميل، جرّب مرة ثانية");
+            return;
+          }
+          setGoogleBusy(true);
+          setError(null);
+          try {
+            const res = await api.googleLogin({ credential: response.credential });
+            if (res.ok && res.token && res.user) onSignIn(res.token, res.user);
+            else setError(res.error ?? "ما قدرنا ندخّلك بجيميل، جرّب مرة ثانية");
+          } catch {
+            setError("ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية");
+          } finally {
+            setGoogleBusy(false);
+          }
+        },
+      });
+      googleButtonRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        type: "standard",
+        theme: "outline",
+        size: "large",
+        text: "continue_with",
+        shape: "pill",
+        logo_alignment: "left",
+        locale: "ar",
+        width: Math.min(360, Math.max(260, googleButtonRef.current.clientWidth || 320)),
+      });
+    };
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    if (window.google) renderGoogleButton();
+    else if (existing) existing.addEventListener("load", renderGoogleButton, { once: true });
+    else {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.onload = renderGoogleButton;
+      script.onerror = () => { if (!cancelled) setError("ما قدرنا نحمّل زر جيميل، تأكد من الإنترنت أو سجّل يدويًا"); };
+      document.head.appendChild(script);
+    }
+    return () => { cancelled = true; };
+  }, [onSignIn]);
 
   const submit = async () => {
     setError(null);
@@ -600,6 +704,26 @@ function Auth({
             {label}
           </button>
         ))}
+      </div>
+
+      <section className="glass-card mt-4 rounded-3xl p-5 text-center" aria-label="الدخول بجيميل">
+        <h2 className="text-lg font-black">ادخل بجيميل عطول</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">ادعس الزر، بيطلع حسابك، انقر عليه وبتدخل مباشرة بدون كلمة مرور.</p>
+        {GOOGLE_CLIENT_ID ? (
+          <div className="mt-4 flex min-h-11 justify-center" dir="ltr">
+            <div ref={googleButtonRef} aria-label="الدخول بجيميل" />
+          </div>
+        ) : (
+          <button type="button" disabled className="mt-4 w-full rounded-full border border-[var(--border)] bg-white px-5 py-3.5 font-black text-slate-700 opacity-70" aria-label="الدخول بجيميل">
+            G&nbsp;&nbsp;الدخول بجيميل
+          </button>
+        )}
+        {googleBusy && <p className="mt-3 text-sm font-bold text-[var(--accent)]">لحظة، عم نتحقق من حسابك…</p>}
+        {!GOOGLE_CLIENT_ID && <p className="mt-3 text-xs font-bold text-amber-300">الزر جاهز بالكود، وبينتظر ربط حساب Google من الإدارة عشان يشتغل فعليًا.</p>}
+      </section>
+
+      <div className="mt-5 flex items-center gap-3 text-xs font-black text-[var(--dim)]" aria-hidden="true">
+        <span className="h-px flex-1 bg-[var(--border)]" /> أو سجّل يدويًا <span className="h-px flex-1 bg-[var(--border)]" />
       </div>
 
       <form
@@ -949,6 +1073,45 @@ function Home({
 
 // -------------------------------------------------------------------- setup
 
+
+// ------------------------------------------------------------------ camera
+function cameraErrorMessage(err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  if (!window.isSecureContext)
+    return "الكاميرا ما بتشتغل إلا على رابط آمن بيبدأ بـ https. افتح رابط المنصة الرسمي بمتصفح Safari وجرّب مرة ثانية.";
+  if (!navigator.mediaDevices?.getUserMedia)
+    return "هاد المتصفح ما بيدعم تشغيل الكاميرا من الموقع. افتح الرابط بمتصفح Safari على الآيفون، مش من داخل تطبيق ثاني.";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError")
+    return "الكاميرا مرفوضة. على الآيفون: افتح الإعدادات، بعدين Safari، بعدين الكاميرا واختر «سماح». وكمان تأكد من الإعدادات، الخصوصية والأمن، الكاميرا، إن Safari مسموح له. بعدين ارجع واضغط «جرّب الكاميرا مرة ثانية».";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError")
+    return "ما لقينا كاميرا أمامية جاهزة على جهازك. سكّر أي تطبيق ثاني بيستخدم الكاميرا وجرّب مرة ثانية، أو كمّل بالوضع التجريبي.";
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError")
+    return "الكاميرا مشغولة أو ما قدرنا نقرأ صورتها. سكّر تطبيقات الكاميرا والمكالمات، وبعدين اضغط «جرّب الكاميرا مرة ثانية».";
+  return "ما قدرنا نشغّل الكاميرا. تأكد إنك فاتح الرابط بـ Safari وإنك سامح للكاميرا، وبعدين جرّب مرة ثانية أو كمّل بالوضع التجريبي.";
+}
+
+async function requestFrontCamera(): Promise<MediaStream> {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
+    throw new DOMException("camera unavailable", "NotSupportedError");
+  // Front camera first, widest natural frame (no forced crop/zoom on iPhone).
+  // Fallbacks only for devices that reject a constraint set.
+  const attempts: MediaStreamConstraints[] = [
+    { video: { facingMode: { ideal: "user" } }, audio: false },
+    { video: { facingMode: "user" }, audio: false },
+    { video: true, audio: false },
+  ];
+  let lastError: unknown = null;
+  for (const constraints of attempts) {
+    try { return await navigator.mediaDevices.getUserMedia(constraints); }
+    catch (err) {
+      lastError = err;
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError" || name === "SecurityError") throw err;
+    }
+  }
+  throw lastError ?? new Error("camera failed");
+}
+
 function Setup({
   exercise,
   best,
@@ -962,6 +1125,8 @@ function Setup({
 }) {
   const [target, setTarget] = useState(exercise.targets[1] ?? exercise.targets[0] ?? 12);
   const [testMode, setTestMode] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
 
   return (
@@ -1077,12 +1242,34 @@ function Setup({
         </span>
       </label>
 
+      {cameraError && (
+        <p role="alert" className="mt-5 rounded-2xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm font-bold leading-relaxed text-red-300">
+          {cameraError}
+        </p>
+      )}
       <button
         type="button"
-        onClick={() => { unlockVoice(); onStart(testMode ? "test" : "camera", target, speed); }}
-        className="mt-6 w-full btn-primary rounded-[var(--radius)] py-4 text-lg font-black text-[var(--on-accent)]"
+        disabled={cameraBusy}
+        onClick={async () => {
+          unlockVoice();
+          setCameraError(null);
+          setCameraBusy(true);
+          try {
+            // Ask inside the tap itself: iOS Safari can refuse getUserMedia
+            // that is not tied to a user gesture. Permission is remembered
+            // for this site, so the stage reopens the camera without asking.
+            const probe = await requestFrontCamera();
+            probe.getTracks().forEach((t) => t.stop());
+            onStart(testMode ? "test" : "camera", target, speed);
+          } catch (err) {
+            setCameraError(cameraErrorMessage(err));
+          } finally {
+            setCameraBusy(false);
+          }
+        }}
+        className="mt-6 w-full btn-primary rounded-[var(--radius)] py-4 text-lg font-black text-[var(--on-accent)] disabled:opacity-60"
       >
-        {testMode ? "ابدأ الاختبار بالكاميرا" : "ابدأ بالكاميرا"}
+        {cameraBusy ? "عم نفتح الكاميرا…" : testMode ? "ابدأ الاختبار بالكاميرا" : "ابدأ بالكاميرا"}
       </button>
       <button
         type="button"
@@ -1188,6 +1375,7 @@ function Stage({
   authToken,
   prevBest,
   onExit,
+  onDemo,
   onFinish,
 }: {
   exercise: Exercise;
@@ -1198,6 +1386,7 @@ function Stage({
   authToken: string | null;
   prevBest: number | null;
   onExit: () => void;
+  onDemo: () => void;
   onFinish: (r: SessionResult) => void;
 }) {
   const queryClient = useQueryClient();
@@ -1267,6 +1456,8 @@ function Stage({
     mode === "demo" ? "demo" : "loading",
   );
   const [camError, setCamError] = useState("");
+  const [camAttempt, setCamAttempt] = useState(0);
+  const [camStage, setCamStage] = useState("عم نفتح الكاميرا الأمامية…");
   const [demoErrors, setDemoErrors] = useState(true);
   const demoErrorsRef = useRef(true);
   const [demoWrong, setDemoWrong] = useState(false);
@@ -1339,72 +1530,89 @@ function Stage({
   useEffect(() => {
     if (mode === "demo") return;
     let cancelled = false;
+    setCamState("loading");
+    setCamStage("عم نفتح الكاميرا الأمامية…");
     (async () => {
+      let stream: MediaStream;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          // No forced resolution/aspect: take the camera's widest natural
-          // frame so the body fits without standing far away.
-          video: { facingMode: "user" },
-          audio: false,
-        });
-        const track = stream.getVideoTracks()[0];
-        const caps = track?.getCapabilities?.() as
-          | { zoom?: { min: number; max: number } }
-          | undefined;
+        stream = await requestFrontCamera();
+      } catch (err) {
+        if (cancelled) return;
+        setCamState("error");
+        setCamError(cameraErrorMessage(err));
+        return;
+      }
+      if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+      streamRef.current = stream;
+      const track = stream.getVideoTracks()[0];
+      track?.addEventListener("ended", () => {
+        if (cancelled) return;
+        setCamState("error");
+        setCamError("الكاميرا وقفت فجأة. يمكن تطبيق ثاني أخدها أو النظام وقّفها. اضغط «جرّب الكاميرا مرة ثانية» أو كمّل بالوضع التجريبي.");
+      });
+      try {
+        const caps = track?.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined;
         if (track && caps?.zoom) {
-          await track
-            .applyConstraints({
-              advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet],
-            })
-            .catch(() => undefined);
+          await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] }).catch(() => undefined);
         }
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
+        const video = videoRef.current;
+        if (video) {
+          video.muted = true;
+          video.playsInline = true;
+          video.autoplay = true;
+          video.srcObject = stream;
+          await new Promise<void>((resolve) => {
+            if (video.readyState >= 1) { resolve(); return; }
+            const timer = window.setTimeout(resolve, 5000);
+            video.onloadedmetadata = () => { window.clearTimeout(timer); resolve(); };
+          });
+          await video.play().catch(async () => {
+            await new Promise((r) => window.setTimeout(r, 350));
+            await video.play().catch(() => undefined);
+          });
         }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
-        }
+      } catch { /* preview is best-effort; tracking below decides readiness */ }
+      if (cancelled) return;
+      // Camera is live from here. Model loading is a separate stage so a
+      // slow/failed model never reads as "the camera does not work".
+      setCamStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
+      try {
         const vision = await import("@mediapipe/tasks-vision");
         const fileset = await vision.FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
         );
-        const landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath:
-              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-            delegate: "GPU",
-          },
-          runningMode: "VIDEO",
-          numPoses: 1,
-        });
-        if (cancelled) {
-          landmarker.close();
-          return;
-        }
+        const makeLandmarker = (delegate: "GPU" | "CPU") =>
+          vision.PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+              delegate,
+            },
+            runningMode: "VIDEO",
+            numPoses: 1,
+          });
+        let landmarker;
+        try { landmarker = await makeLandmarker("GPU"); }
+        catch { landmarker = await makeLandmarker("CPU"); }
+        if (cancelled) { landmarker.close(); return; }
         landmarkerRef.current = landmarker;
         setCamState("ready");
         if (!mutedRef.current) speak(`يلا، ${exercise.name}. قلّد الشبح`, true);
-      } catch (err) {
+      } catch {
         if (cancelled) return;
         setCamState("error");
-        setCamError(
-          err instanceof Error && err.name === "NotAllowedError"
-            ? "الكاميرا مرفوضة. اسمح للكاميرا من إعدادات المتصفح، أو جرّب الوضع التجريبي."
-            : "ما قدرنا نشغّل الكاميرا أو نموذج تتبع الجسم. تأكد من الإنترنت أول مرة (النموذج بينزّل مرة وحدة)، أو جرّب الوضع التجريبي.",
-        );
+        setCamError("الكاميرا اشتغلت، بس نموذج تتبع الجسم ما نزّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.");
       }
     })();
     return () => {
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
       landmarkerRef.current?.close();
       landmarkerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, camAttempt]);
 
   // ---- main loop -----------------------------------------------------------
   useEffect(() => {
@@ -1461,7 +1669,9 @@ function Stage({
       if (teachingRef.current && !pausedRef.current && camState !== "error") {
         // Slow-motion teaching: narration first, then the ghost performs
         // exactly that phase (lift, then stomp, per leg for dabke).
-        teachTRef.current += dt / 3.4; // each explained phase gets a full 3.4s
+        // Hold the phase until its full narration finishes: teach clips run
+        // 10-14s, so a fixed 3.4s step was cutting sentences mid-word.
+        if (!isVoiceBusy() || teachStepRef.current < 0) teachTRef.current += dt / 5.2;
         const step = Math.floor(teachTRef.current);
         const phaseFrac = teachTRef.current - step;
         const move = Math.max(0, Math.min(1, (phaseFrac - 0.45) / 0.55));
@@ -1482,9 +1692,9 @@ function Stage({
         if (step !== teachStepRef.current && step < teachLines.length) {
           teachStepRef.current = step;
           setTeachStep(step);
-          if (!mutedRef.current) speak(teachLines[step] ?? "", true);
+          if (!mutedRef.current) speak(teachLines[step] ?? "", false, "teach");
         }
-        if (teachTRef.current >= teachLines.length) {
+        if (teachTRef.current >= teachLines.length && !isVoiceBusy()) {
           teachingRef.current = false;
           taughtRef.current = true;
           setTeaching(false);
@@ -1828,7 +2038,7 @@ function Stage({
             lastWrongWarnRef.current = now;
             const msg = `اللي بتعمله غلط، هاد ${ACTIVITY_NAMES[detected]}! اعمل التمرين المطلوب على الشاشة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "bad", false);
-            if (!mutedRef.current) speak(msg, true);
+            if (!mutedRef.current) speak(msg, true, "urgent");
             eng.errorCounts.set(
               `عمل تمرين غلط بدل ${exercise.name}`,
               (eng.errorCounts.get(`عمل تمرين غلط بدل ${exercise.name}`) ?? 0) + 1,
@@ -2010,6 +2220,7 @@ function Stage({
             ref={videoRef}
             playsInline
             muted
+            autoPlay
             aria-label="صورة الكاميرا"
             className="absolute inset-0 h-full w-full -scale-x-100 object-contain opacity-85"
           />
@@ -2205,9 +2416,9 @@ function Stage({
         {camState === "loading" && (
           <div className="absolute inset-0 grid place-items-center bg-black/70 p-6 text-center">
             <div>
-              <p className="ghost-pulse text-xl font-black text-[var(--accent)]">عم بشغّل الكاميرا والمدرب…</p>
+              <p className="ghost-pulse text-xl font-black text-[var(--accent)]">{camStage}</p>
               <p className="mt-2 text-sm text-[var(--dim)]">
-                أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
+                إذا طلب الآيفون إذن الكاميرا، اختر «سماح». أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
               </p>
             </div>
           </div>
@@ -2217,13 +2428,25 @@ function Stage({
             <div>
               <p className="text-lg font-black text-[var(--bad)]">الكاميرا ما اشتغلت</p>
               <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{camError}</p>
-              <button
-                type="button"
-                onClick={onExit}
-                className="mt-4 rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]"
-              >
-                ارجع وجرّب الوضع التجريبي
-              </button>
+              <div className="mt-4 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => { unlockVoice(); setCamAttempt((n) => n + 1); }}
+                  className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]"
+                >
+                  جرّب الكاميرا مرة ثانية
+                </button>
+                <button
+                  type="button"
+                  onClick={onDemo}
+                  className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black"
+                >
+                  كمّل بالوضع التجريبي بدون كاميرا
+                </button>
+                <button type="button" onClick={onExit} className="px-5 py-2 font-bold text-[var(--dim)]">
+                  ارجع للرئيسية
+                </button>
+              </div>
             </div>
           </div>
         )}

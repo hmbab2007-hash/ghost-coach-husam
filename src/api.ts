@@ -5,6 +5,7 @@ export type AuthUser = { email:string; name:string; birthdate:string };
 export type AuthResult = { ok:boolean; error:string|null; token:string|null; user:AuthUser|null };
 export type ApiResponse<T,K extends keyof T> = T[K] extends (...args:any[])=>any ? Awaited<ReturnType<T[K]>> : never;
 const API_URL = (import.meta.env.VITE_API_URL as string|undefined) || "";
+export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string|undefined) || "";
 const DB_KEY = "ghost-coach-external-db-v1";
 type LocalUser = AuthUser & { salt:string; passwordHash:string };
 type LocalDb = { users:LocalUser[]; tokens:Record<string,string>; sessions:(SessionRow&{userEmail:string|null})[]; graphics:"smooth"|"medium"|"strong"|null; nextId:number };
@@ -37,6 +38,11 @@ export const api={
   const salt=randomHex(16),user:LocalUser={email,name:args.name.trim(),birthdate:args.birthdate,salt,passwordHash:await hashPassword(args.password,salt)};
   db.users.push(user);const token=randomHex(32);db.tokens[token]=email;saveDb(db);
   return{ok:true,error:null,token,user:{email,name:user.name,birthdate:user.birthdate}};
+ },
+ async googleLogin(args:{credential:string}):Promise<AuthResult>{
+  if(!useRemote())return{ok:false,error:"الدخول بجيميل بده خادم المنصة يتحقق من حسابك، ولسه ما انربط بهاد الرابط. جرّب التسجيل اليدوي هسا",token:null,user:null};
+  try{return await remote<AuthResult>("googleLogin",args);}
+  catch{return{ok:false,error:"ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية",token:null,user:null};}
  },
  async login(args:{email:string;password:string}):Promise<AuthResult>{
   if(useRemote()){try{return await remote<AuthResult>("login",args);}catch{}}

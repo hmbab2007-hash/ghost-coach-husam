@@ -1,7 +1,7 @@
 // Separate backend for «حمّل مهارة بجسمك» only.
 // Requires DATABASE_URL for its OWN Postgres database (never Madar's).
 import { neon } from "@neondatabase/serverless";
-import { randomBytes, pbkdf2Sync, createHash, timingSafeEqual } from "node:crypto";
+import { randomBytes, pbkdf2Sync, createHash, timingSafeEqual, createPublicKey, verify as cryptoVerify } from "node:crypto";
 
 const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
 let ready = null;
@@ -12,6 +12,11 @@ async function db() {
     await sql`CREATE TABLE IF NOT EXISTS ghost_tokens(token_hash TEXT PRIMARY KEY,user_id INT NOT NULL REFERENCES ghost_users(id) ON DELETE CASCADE,created_at TIMESTAMPTZ DEFAULT now())`;
     await sql`CREATE TABLE IF NOT EXISTS ghost_sessions(id SERIAL PRIMARY KEY,exercise_id TEXT NOT NULL,exercise_name TEXT NOT NULL,mode TEXT NOT NULL,reps INT NOT NULL,score INT NOT NULL,errors_json TEXT NOT NULL DEFAULT '[]',duration_sec INT NOT NULL DEFAULT 0,user_email TEXT,created_at TIMESTAMPTZ DEFAULT now())`;
     await sql`CREATE TABLE IF NOT EXISTS ghost_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)`;
+    await sql`ALTER TABLE ghost_users ADD COLUMN IF NOT EXISTS google_sub TEXT`;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS ghost_users_google_sub_key ON ghost_users(google_sub) WHERE google_sub IS NOT NULL`;
+    await sql`ALTER TABLE ghost_users ALTER COLUMN birthdate DROP NOT NULL`;
+    await sql`ALTER TABLE ghost_users ALTER COLUMN password_hash DROP NOT NULL`;
+    await sql`ALTER TABLE ghost_users ALTER COLUMN salt DROP NOT NULL`;
   })();
   await ready;
   return sql;
@@ -31,9 +36,57 @@ async function userForToken(q, token) {
   const rows = await q`SELECT u.* FROM ghost_tokens t JOIN ghost_users u ON u.id=t.user_id WHERE t.token_hash=${sha(String(token))}`;
   return rows[0] || null;
 }
+
+let googleCertsCache = { expiresAt: 0, keys: [] };
+const b64urlJson = (part) => JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+export async function verifyGoogleIdToken(credential, clientId = process.env.GOOGLE_CLIENT_ID) {
+  if (!clientId) throw new Error("GOOGLE_CLIENT_ID missing");
+  const parts = String(credential || "").split(".");
+  if (parts.length !== 3) throw new Error("invalid google credential");
+  const header = b64urlJson(parts[0]);
+  const payload = b64urlJson(parts[1]);
+  if (header.alg !== "RS256" || !header.kid) throw new Error("invalid google credential header");
+  const now = Math.floor(Date.now() / 1000);
+  const allowedAudiences = String(clientId).split(",").map((v) => v.trim()).filter(Boolean);
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(payload.iss)) throw new Error("invalid google issuer");
+  if (!allowedAudiences.includes(payload.aud)) throw new Error("invalid google audience");
+  if (!payload.exp || payload.exp <= now) throw new Error("expired google credential");
+  if (payload.iat && payload.iat > now + 300) throw new Error("invalid google issued-at");
+  if (!payload.sub || !payload.email || payload.email_verified !== true) throw new Error("google email not verified");
+  if (Date.now() > googleCertsCache.expiresAt || !googleCertsCache.keys.length) {
+    const response = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+    if (!response.ok) throw new Error("google certs unavailable");
+    const data = await response.json();
+    const maxAge = Number((response.headers.get("cache-control") || "").match(/max-age=(\d+)/)?.[1] || 3600);
+    googleCertsCache = { expiresAt: Date.now() + maxAge * 1000, keys: data.keys || [] };
+  }
+  const jwk = googleCertsCache.keys.find((key) => key.kid === header.kid);
+  if (!jwk) throw new Error("google signing key not found");
+  const valid = cryptoVerify(
+    "RSA-SHA256",
+    Buffer.from(`${parts[0]}.${parts[1]}`),
+    createPublicKey({ key: jwk, format: "jwk" }),
+    Buffer.from(parts[2], "base64url"),
+  );
+  if (!valid) throw new Error("invalid google signature");
+  return payload;
+}
+async function issueAuthToken(q, user) {
+  const token = randomBytes(32).toString("hex");
+  await q`INSERT INTO ghost_tokens(token_hash,user_id) VALUES(${sha(token)},${user.id})`;
+  return { ok: true, error: null, token, user: { email: user.email, name: user.name, birthdate: user.birthdate || "" } };
+}
 export default async function handler(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "no-store");
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "https://hmbab2007-hash.github.io").split(",").map((v) => v.trim()).filter(Boolean);
+  if (allowedOrigins.includes(req.headers.origin)) {
+    res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "content-type");
+  }
+  if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
   if (!sql) return res.status(503).json({ error: "database not configured" });
   const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0];
@@ -41,6 +94,34 @@ export default async function handler(req, res) {
   try {
     const q = await db();
     const { action, args = {} } = req.body || {};
+    if (action === "googleLogin") {
+      if (!process.env.GOOGLE_CLIENT_ID)
+        return res.json({ ok: false, error: "الدخول بجيميل لسه بده ربط حساب Google من الإدارة، جرّب التسجيل اليدوي هسا", token: null, user: null });
+      let profile;
+      try { profile = await verifyGoogleIdToken(args.credential); }
+      catch { return res.json({ ok: false, error: "ما قدرنا نتحقق من حساب جيميل، جرّب مرة ثانية", token: null, user: null }); }
+      const email = clean(profile.email, 120).toLowerCase();
+      const name = clean(profile.name || email.split("@")[0], 60);
+      let rows = await q`SELECT * FROM ghost_users WHERE google_sub=${profile.sub}`;
+      let user = rows[0];
+      if (!user) {
+        rows = await q`SELECT * FROM ghost_users WHERE email=${email}`;
+        user = rows[0];
+        if (user) {
+          if (user.google_sub && user.google_sub !== profile.sub)
+            return res.json({ ok: false, error: "هاد الجيميل مربوط بحساب Google ثاني", token: null, user: null });
+          rows = await q`UPDATE ghost_users SET google_sub=${profile.sub},name=${name} WHERE id=${user.id} RETURNING *`;
+          user = rows[0];
+        } else {
+          rows = await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,NULL,NULL,${profile.sub}) RETURNING *`;
+          user = rows[0];
+        }
+      } else if (user.email !== email || user.name !== name) {
+        rows = await q`UPDATE ghost_users SET email=${email},name=${name} WHERE id=${user.id} RETURNING *`;
+        user = rows[0];
+      }
+      return res.json(await issueAuthToken(q, user));
+    }
     if (action === "register" || action === "login") {
       const email = clean(args.email, 120).toLowerCase(), password = String(args.password || "");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 6 || password.length > 200)
@@ -59,16 +140,15 @@ export default async function handler(req, res) {
         const rows = await q`SELECT * FROM ghost_users WHERE email=${email}`;
         user = rows[0];
         if (!user) return res.json({ ok: false, error: "ما في حساب بهاد الجيميل، اعمل حساب جديد", token: null, user: null });
+        if (!user.password_hash || !user.salt) return res.json({ ok: false, error: "هاد الحساب معمول بالدخول بجيميل، ادعس زر جيميل فوق", token: null, user: null });
         if (!eq(hashPw(password, user.salt), user.password_hash))
           return res.json({ ok: false, error: "كلمة المرور غلط، تأكد منها وجرّب مرة ثانية", token: null, user: null });
       }
-      const token = randomBytes(32).toString("hex");
-      await q`INSERT INTO ghost_tokens(token_hash,user_id) VALUES(${sha(token)},${user.id})`;
-      return res.json({ ok: true, error: null, token, user: { email: user.email, name: user.name, birthdate: user.birthdate } });
+      return res.json(await issueAuthToken(q, user));
     }
     if (action === "me") {
       const u = await userForToken(q, args.token);
-      return res.json({ user: u ? { email: u.email, name: u.name, birthdate: u.birthdate } : null });
+      return res.json({ user: u ? { email: u.email, name: u.name, birthdate: u.birthdate || "" } : null });
     }
     if (action === "logout") { await q`DELETE FROM ghost_tokens WHERE token_hash=${sha(String(args.token || ""))}`; return res.json({ ok: true }); }
     if (action === "getSettings") {
