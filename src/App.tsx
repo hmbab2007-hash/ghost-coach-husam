@@ -1,0 +1,2799 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { PoseLandmarker } from "@mediapipe/tasks-vision";
+import { api, type ApiResponse } from "./api";
+import gymHero from "./assets/gym-hero.webp";
+import { clipByKey } from "./voiceClips";
+import {
+  LM,
+  angleDeg,
+  demoPoseAt,
+  drawSkeleton,
+  ghostPoseAt,
+  mid,
+  type Pt,
+} from "./pose";
+
+// ---------------------------------------------------------------- exercises
+
+type Section = "gym" | "dabke";
+type Kind = "reps" | "hold" | "steps";
+type Mode = "camera" | "demo" | "test";
+
+interface Exercise {
+  id: string;
+  name: string;
+  section: Section;
+  kind: Kind;
+  tagline: string;
+  corrects: string[];
+  setup: string;
+  cycleSec: number;
+  targets: number[];
+  unit: string;
+  level: string;
+}
+
+const EXERCISES: Exercise[] = [
+  {
+    id: "squat",
+    name: "سكوات",
+    section: "gym",
+    kind: "reps",
+    tagline: "ملك تمارين الرجلين، بالبيت وبدون أوزان",
+    corrects: ["عمق النزول", "ركب داخلة لجوا", "ظهر منحني"],
+    setup: "حط الجوال قدامك على كرسي أو طاولة، مش بعيد كتير، وخلي جسمك كله يبين من الراس للرجلين. انزل مع الشبح واطلع معه.",
+    cycleSec: 3.4,
+    targets: [8, 12, 16],
+    unit: "تكرار",
+    level: "أساسي",
+  },
+  {
+    id: "pushup",
+    name: "ضغط",
+    section: "gym",
+    kind: "reps",
+    tagline: "صدر وكتف وترايسبس بوزن جسمك",
+    corrects: ["خصر نازل", "خصر مرفوع زيادة", "نزول ناقص"],
+    setup: "حط الجوال على الأرض بجنبك أو قدامك بزاوية، بحيث يبين جسمك كامل وانت بوضعية الضغط.",
+    cycleSec: 3.2,
+    targets: [8, 12, 16],
+    unit: "تكرار",
+    level: "متوسط",
+  },
+  {
+    id: "plank",
+    name: "بلانك",
+    section: "gym",
+    kind: "hold",
+    tagline: "ثبات وبطن مشدود، والمدرب عينه على خصرك",
+    corrects: ["خصر نازل", "خصر مرفوع زيادة"],
+    setup: "حط الجوال بجنبك على الأرض. اثبت على كوعك وخلي جسمك خط واحد مستقيم مثل الشبح.",
+    cycleSec: 4,
+    targets: [30, 45, 60],
+    unit: "ثانية ثبات",
+    level: "أساسي",
+  },
+  {
+    id: "lunge",
+    name: "لانج",
+    section: "gym",
+    kind: "reps",
+    tagline: "توازن وقوة رجل وحدة كل مرة",
+    corrects: ["ظهر مايل", "نزول ناقص"],
+    setup: "حط الجوال قدامك مش بعيد كتير. خطوة لقدام، انزل مع الشبح، وارجع. بدّل الرجل كل مجموعة.",
+    cycleSec: 3.6,
+    targets: [8, 12, 16],
+    unit: "تكرار",
+    level: "متوسط",
+  },
+  {
+    id: "dabke-basic",
+    name: "دبكة أساسية",
+    section: "dabke",
+    kind: "steps",
+    tagline: "الخطوة الشامية الأصلية: ست عدّات، تقطيع ورفعة ودقّة",
+    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "توقيت الخطوة"],
+    setup: "حط الجوال قدامك وخلي رجليك يبينوا منيح. الدبكة ست عدّات: قطّع شمالك قدام يمينك، خطوة يمين لبرّا، قطّع مرة ثانية، خطوة يمين، ارفع ركبتك الشمال واركل لقدام، وبعدين ادقّها بالأرض بقوة. إيديك لفوق ماسك الصف مثل الشبح، وكل ١٢ عدّة صح ورا بعض الإيقاع بيسرع لحاله.",
+    cycleSec: 2.7,
+    targets: [24, 36, 48],
+    unit: "خطوة صح",
+    level: "أساسي",
+  },
+  {
+    id: "dabke-stomp",
+    name: "دبكة الدقّة",
+    section: "dabke",
+    kind: "steps",
+    tagline: "رفعة عالية ودقّة قوية، إيقاع أسرع",
+    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية"],
+    setup: "نفس الست عدّات، بس الرفعة أعلى والدقّة أقوى والإيقاع أسرع. ركّز على العدّة الخامسة: ركبة عالية وركلة واضحة، والسادسة دقّة تهز الأرض.",
+    cycleSec: 2.2,
+    targets: [36, 48, 60],
+    unit: "دقّة صح",
+    level: "متقدم",
+  },
+  {
+    id: "dabke-pro",
+    name: "دبكة وحش",
+    section: "dabke",
+    kind: "steps",
+    tagline: "إيقاع سريع ودقّات قوية، للوحوش بس",
+    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
+    setup: "مستوى اللويح: ست عدّات سريعة، قفزة خفيفة مع كل عدّة، رفعة عالية ودقّة وحشية. حافظ على سلسلتك عشان الإيقاع يضل يسرع وما يوقف.",
+    cycleSec: 1.8,
+    targets: [48, 60, 72],
+    unit: "دقّة صح",
+    level: "وحش",
+  },
+];
+
+const ENC = ["ممتاز!", "هيك الصح!", "قوي!", "كمّل هيك!", "وحش!"];
+
+const TEACH_LINES: Record<string, string[]> = {
+  squat: [
+    "شوف الشبح منيح قبل ما تبدأ. رجليك بعرض كتافك بالضبط، وأصابع رجليك لبرّا شوي، وظهرك مستقيم وصدرك مفتوح لفوق.",
+    "انزل ببطء وبهدوء، كأنك قاعد على كرسي وراك بالضبط. وزنك على كعوبك، وما تخلي ركبك تتقدم كثير عن أصابع رجليك.",
+    "انتبه لركبك منيح: لازم يضلوا لبرّا بنفس اتجاه أصابع رجليك طول النزلة. إذا دخلوا لجوا، هاي غلطة بتوجع الركب مع الوقت.",
+    "اطلع بقوة من كعوبك وشدّ عضلات رجليك وبطنك وانت طالع. هيك التكرار الصح، وهسا دورك تعمل مثله بالضبط.",
+  ],
+  pushup: [
+    "شوف الشبح: جسمه خط واحد مستقيم من راسه لحد كعبه. لا خصره نازل لتحت، ولا مرفوع لفوق مثل الخيمة.",
+    "انزل بصدرك ببطء وبتحكم كامل، وكوعك بزاوية مريحة قريبة من جسمك. النزلة البطيئة هي اللي بتبني العضلة صح.",
+    "خصرك أهم شي بالضغط: لا ينزل ولا يطلع. شدّ بطنك وخلّي جسمك قطعة وحدة من أول تكرار لآخر تكرار.",
+    "ادفع الأرض بإيديك بقوة واطلع لحد ما إيديك يستقيموا. تنفّس وانت طالع، وهسا دورك تقلّده تكرار ورا تكرار.",
+  ],
+  plank: [
+    "شوف الشبح: ثابت على كوعه، وجسمه خط واحد مستقيم من راسه لكعبه. هاي وضعية البلانك الصحيحة اللي بدنا نثبت عليها.",
+    "شدّ عضلات بطنك منيح، وانتبه خصرك ما ينزل لتحت أبدًا. أول ما ينزل خصرك، ظهرك هو اللي بيتحمل بدل بطنك.",
+    "تنفّس عادي وبهدوء، وضلّك ثابت ما تهتز ولا تتحرك. الثبات الهادي أصعب وأفيد من الحركة العشوائية.",
+    "هسا دورك: اثبت مثل الشبح بالضبط، وركّز على بطنك وظهرك المستقيم. كل ثانية ثبات صح بتنحسب إلك.",
+  ],
+  lunge: [
+    "شوف الشبح: خطوة واسعة لقدام، ورجله الأمامية ثابتة على الأرض بثقة. التوازن هون هو نصف التمرين.",
+    "انزل ببطء وبتحكم، وركبتك الأمامية فوق كعبك بالضبط. ما تخليها تتقدم كثير ولا تدخل لجوا.",
+    "ظهرك مستقيم وصدرك لفوق طول الوقت، ما تميل لقدام أبدًا. إذا ملت، خفّف النزلة وارجع عدّل وضعيتك.",
+    "ارجع لمكانك بقوة من رجلك الأمامية، وبدّل بين الرجلين كل مجموعة. هسا دورك تعمل مثله خطوة بخطوة.",
+  ],
+  dabke: [
+    "أهلًا فيك بصف الدبكة. الشبح هو اللويح، قائد الصف، وإيديه لفوق ماسك إيدين اللي جنبه. الدبكة الشامية الأصلية ست عدّات، رح نتعلمها عدّة عدّة.",
+    "العدّة الأولى: قطّع رجلك الشمال قدام رجلك اليمين، وحط وزنك عليها بثقة. هاي اسمها التقطيعة، وهي بداية كل دورة دبكة.",
+    "العدّة الثانية: خطوة برجلك اليمين لبرّا على الجنب، وافتح وقفتك. الصف كله بيتحرك مع بعضه بنفس الاتجاه، مثل موجة وحدة.",
+    "العدّة الثالثة والرابعة: قطّع شمالك قدام يمينك مرة ثانية، وبعدين خطوة يمين لبرّا كمان مرة. لاحظ جسم الشبح بيهتز خفيف مع كل عدّة، هاي روح الدبكة.",
+    "العدّة الخامسة هي الرفعة: ارفع ركبتك الشمال لفوق بقوة واركل رجلك لقدام. كل ما كانت ركبتك أعلى، كانت دبكتك أقوى وأوضح.",
+    "العدّة السادسة هي الدقّة، واسم الدبكة جاي منها: ادقّ رجلك الشمال بالأرض بقوة، وخلي جسمك ينزل مع الدقّة. الصف كله بيدقّ مع بعضه بنفس اللحظة.",
+    "هسا شوف الست عدّات ورا بعض بسرعة طبيعية: تقطيع، خطوة، تقطيع، خطوة، رفعة، دقّة. إيديك لفوق ماسك الصف، وما تنزّلهم أبدًا طول ما انت بتدبك.",
+    "آخر مرة ببطء عشان تثبت براسك، وبعدها دورك بسرعة طبيعية مع الشبح. إذا غلطت بعدّة، لا توقف، كمّل مع الإيقاع وارجع ادخل بالعدّة اللي بعدها.",
+  ],
+};
+
+const DABKE_TEACH = TEACH_LINES.dabke ?? [];
+// ------------------------------------------------------------------- speech
+
+let currentClip: HTMLAudioElement | null = null;
+let clipStartedAt = 0;
+let voiceUnlocked = false;
+let clipGeneration = 0;
+
+// iOS only allows audio that was unlocked inside a user tap. Reuse one
+// element and unlock it on the start tap so later coach clips can play.
+function unlockVoice() {
+  try {
+    if (!currentClip) { currentClip = new Audio(); currentClip.preload = "auto"; }
+    currentClip.volume = 1;
+    const Ctx = window.AudioContext || (window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+    if (Ctx) { const ctx = new Ctx(); void ctx.resume().catch(() => undefined); }
+    if (voiceUnlocked) return;
+    const url = clipByKey.get("يلا، ابدأ!");
+    if (!url) return;
+    const gen = ++clipGeneration;
+    currentClip.src = url;
+    currentClip.muted = true;
+    void currentClip.play().then(() => {
+      voiceUnlocked = true;
+      if (gen !== clipGeneration || !currentClip) return;
+      currentClip.pause(); currentClip.currentTime = 0; currentClip.muted = false; currentClip.volume = 1;
+    }).catch(() => { if (currentClip) currentClip.muted = false; });
+    for (const k of ["ممتاز!","هيك الصح!","قوي!","كمّل هيك!","وحش!"]) {
+      const u = clipByKey.get(k); if (u) { const a = new Audio(u); a.preload = "auto"; }
+    }
+  } catch { /* ignore */ }
+}
+
+function clipKeyFor(text: string): string | null {
+  if (clipByKey.has(text)) return text;
+  // Dynamic variants collapse onto their recorded base phrase.
+  const praise = text.match(/^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)\s*\d+/);
+  if (praise?.[1]) return praise[1];
+  if (/^ثابت!/.test(text)) return "ثابت!";
+  if (/^سلسلة \d+!/.test(text)) return "سلسلة قوية! الإيقاع صار أسرع، ورجينا قوتك";
+  if (/^خلصت الجلسة\./.test(text)) return "خلصت الجلسة. كمّل تدريب وبتصير أحسن.";
+  if (/^خلصت!/.test(text)) return "خلصت! وحش!";
+  if (/خطوة صح$/.test(text)) return "ممتاز!";
+  return null;
+}
+
+function speak(text: string, interrupt = false) {
+  try {
+    const key = clipKeyFor(text);
+    const url = key ? clipByKey.get(key) : undefined;
+    if (url) {
+      // Long teach clips must not swallow live praise/corrections: a clip
+      // older than 2.2s yields to the newest coaching line.
+      const stale = Date.now() - clipStartedAt > 900;
+      if (currentClip && !currentClip.paused && !interrupt && !stale) return;
+      window.speechSynthesis?.cancel();
+      if (!currentClip) currentClip = new Audio();
+      currentClip.pause();
+      currentClip.src = url;
+      currentClip.muted = false;
+      currentClip.volume = 1;
+      currentClip.currentTime = 0;
+      clipGeneration++;
+      clipStartedAt = Date.now();
+      void currentClip.play().catch(() => undefined);
+      return;
+    }
+    // Fallback for unrecorded text: best available Arabic device voice,
+    // with dialect words rewritten so it pronounces them correctly.
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    if (interrupt) synth.cancel();
+    if (synth.speaking && !interrupt) return;
+    const spoken = text
+      .replace(/هسا/g, "الآن")
+      .replace(/هيك/g, "هكذا")
+      .replace(/عشان/g, "حتى")
+      .replace(/ما عم/g, "لا")
+      .replace(/بدك/g, "تريد")
+      .replace(/يلا/g, "هيا")
+      .replace(/شوي/g, "قليلًا")
+      .replace(/كتير/g, "كثيرًا")
+      .replace(/منيح/g, "جيد")
+      .replace(/رجليك/g, "قدميك")
+      .replace(/رجلك/g, "قدمك")
+      .replace(/إيديك/g, "يديك")
+      .replace(/شوف/g, "انظر إلى");
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = "ar-SA";
+    u.rate = 0.98;
+    const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith("ar"));
+    const best =
+      voices.find((v) => /majed|maged|tarik|tariq|laila|layla|salma|amira|enhanced|premium/i.test(v.name)) ??
+      voices.find((v) => v.lang.toLowerCase() === "ar-sa") ??
+      voices[0];
+    if (best) u.voice = best;
+    synth.speak(u);
+  } catch {
+    /* voice is best-effort */
+  }
+}
+
+function stopSpeaking() {
+  try {
+    if (currentClip) {
+      currentClip.pause();
+      currentClip.currentTime = 0;
+    }
+    window.speechSynthesis?.cancel();
+  } catch {
+    /* ignore */
+  }
+}
+
+interface RecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  onerror: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+function getRecognitionCtor(): (new () => RecognitionLike) | null {
+  const w = window as unknown as Record<string, unknown>;
+  const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  return typeof ctor === "function" ? (ctor as new () => RecognitionLike) : null;
+}
+
+// -------------------------------------------------------------------- types
+
+interface SessionResult {
+  exercise: Exercise;
+  mode: Mode;
+  reps: number;
+  score: number;
+  errors: string[];
+  durationSec: number;
+  prevBest: number | null;
+}
+
+type Screen =
+  | { name: "home" }
+  | { name: "auth" }
+  | { name: "setup"; exercise: Exercise }
+  | { name: "stage"; exercise: Exercise; mode: Mode; target: number; speed: number }
+  | { name: "result"; result: SessionResult };
+
+type SessionsData = ApiResponse<typeof api, "listSessions">;
+type GraphicsLevel = "smooth" | "medium" | "strong";
+interface AccountUser { email: string; name: string; birthdate: string }
+
+function autoGraphics(): GraphicsLevel {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const cores = nav.hardwareConcurrency ?? 4;
+  const mem = nav.deviceMemory ?? 4;
+  if (cores >= 8 && mem >= 8) return "strong";
+  if (cores <= 4 || mem <= 3) return "smooth";
+  return "medium";
+}
+
+// ---------------------------------------------------------------------- app
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>({ name: "home" });
+  const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
+    try {
+      const saved = localStorage.getItem("ghost-graphics");
+      if (saved === "smooth" || saved === "medium" || saved === "strong") return saved;
+    } catch { /* ignore */ }
+    return autoGraphics();
+  });
+  const settingsQuery = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  const saveSettings = useMutation({
+    mutationFn: (g: GraphicsLevel) => api.saveSettings({ graphics: g }),
+  });
+  useEffect(() => {
+    document.documentElement.dataset.graphics = graphics;
+    try {
+      localStorage.setItem("ghost-graphics", graphics);
+    } catch { /* ignore */ }
+  }, [graphics]);
+  useEffect(() => {
+    const saved = settingsQuery.data?.graphics;
+    if (saved) setGraphics(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsQuery.data?.graphics]);
+  const changeGraphics = (g: GraphicsLevel) => {
+    setGraphics(g);
+    saveSettings.mutate(g);
+  };
+  const [user, setUser] = useState<AccountUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try { return localStorage.getItem("ghost-token"); } catch { return null; }
+  });
+  const meQuery = useQuery({
+    queryKey: ["me", authToken],
+    queryFn: () => api.me({ token: authToken ?? "" }),
+    enabled: !!authToken,
+  });
+  useEffect(() => {
+    if (meQuery.data) setUser(meQuery.data.user);
+  }, [meQuery.data]);
+  const sessions = useQuery({
+    queryKey: ["sessions", authToken],
+    queryFn: () => api.listSessions({ limit: 30, token: authToken }),
+  });
+  const signIn = (token: string, u: AccountUser) => {
+    setAuthToken(token);
+    setUser(u);
+    try { localStorage.setItem("ghost-token", token); } catch { /* ignore */ }
+    setScreen({ name: "home" });
+  };
+  const signOut = () => {
+    if (authToken) void api.logout({ token: authToken }).catch(() => undefined);
+    setAuthToken(null);
+    setUser(null);
+    try { localStorage.removeItem("ghost-token"); } catch { /* ignore */ }
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <div aria-hidden className="h-[env(safe-area-inset-top)]" />
+      {screen.name === "home" && (
+        <Home
+          data={sessions.data}
+          loading={sessions.isPending}
+          graphics={graphics}
+          onGraphics={changeGraphics}
+          user={user}
+          authToken={authToken}
+          onAuth={() => setScreen({ name: "auth" })}
+          onSignOut={signOut}
+          onPick={(exercise) => setScreen({ name: "setup", exercise })}
+        />
+      )}
+      {screen.name === "auth" && (
+        <Auth onBack={() => setScreen({ name: "home" })} onSignIn={signIn} />
+      )}
+      {screen.name === "setup" && (
+        <Setup
+          exercise={screen.exercise}
+          best={sessions.data?.bestByExercise[screen.exercise.id] ?? null}
+          onBack={() => setScreen({ name: "home" })}
+          onStart={(mode, target, speed) =>
+            setScreen({ name: "stage", exercise: screen.exercise, mode, target, speed })
+          }
+        />
+      )}
+      {screen.name === "stage" && (
+        <Stage
+          key={`${screen.exercise.id}-${screen.mode}-${screen.target}`}
+          exercise={screen.exercise}
+          mode={screen.mode}
+          target={screen.target}
+          speed={screen.speed}
+          graphics={graphics}
+          authToken={authToken}
+          prevBest={sessions.data?.bestByExercise[screen.exercise.id] ?? null}
+          onExit={() => setScreen({ name: "home" })}
+          onFinish={(result) => setScreen({ name: "result", result })}
+        />
+      )}
+      {screen.name === "result" && (
+        <Result
+          result={screen.result}
+          onHome={() => setScreen({ name: "home" })}
+          onAgain={() => setScreen({ name: "setup", exercise: screen.result.exercise })}
+        />
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------- animated ghost hero
+
+function AnimatedGhost() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let cycle = 0;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      cycle += dt / 2.6;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // alternate squat / dabke every two cycles, ghost fading in and out
+      const move = Math.floor(cycle / 2) % 2 === 0 ? "squat" : "dabke-basic";
+      const fade = 0.55 + 0.4 * Math.abs(Math.sin(cycle * Math.PI));
+      drawSkeleton(ctx, ghostPoseAt(move, cycle), canvas.width, canvas.height, {
+        color: "#22d3ee",
+        alpha: fade,
+        lineWidth: Math.max(4, canvas.width / 55),
+        glow: true,
+        jointColor: "#a5f3fc",
+      });
+    }, 33);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="h-64 w-48 shrink-0 sm:h-80 sm:w-60"
+    />
+  );
+}
+
+// --------------------------------------------------------------------- home
+
+function levelTitle(data: SessionsData | undefined): string {
+  const best = Math.max(0, ...Object.values(data?.bestByExercise ?? {}));
+  const total = data?.totalSessions ?? 0;
+  if (best >= 90 && total >= 10) return "لويح الصالة 🏆";
+  if (best >= 80) return "وحش الدبكة والجيم";
+  if (best >= 60) return "متقدم وعم يتقن";
+  if (total >= 3) return "على الطريق الصح";
+  return "مبتدئ بالصف";
+}
+function totalMinutes(data: SessionsData | undefined): number {
+  const sec = (data?.sessions ?? []).reduce((a, s) => a + s.durationSec, 0);
+  return Math.round(sec / 60);
+}
+
+function Auth({
+  onBack,
+  onSignIn,
+}: {
+  onBack: () => void;
+  onSignIn: (token: string, user: AccountUser) => void;
+}) {
+  const [tab, setTab] = useState<"register" | "login">("register");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [birthdate, setBirthdate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setError(null);
+    if (!/^[^\s@]+@gmail\.com$/i.test(email.trim())) {
+      setError("حط جيميل صحيح بينتهي بـ gmail.com");
+      return;
+    }
+    if (password.length < 6) {
+      setError("كلمة المرور لازم تكون 6 حروف على الأقل");
+      return;
+    }
+    if (tab === "register" && name.trim().length < 2) {
+      setError("حط اسمك الكامل");
+      return;
+    }
+    if (tab === "register" && !birthdate) {
+      setError("حط تاريخ ميلادك");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res =
+        tab === "register"
+          ? await api.register({ email: email.trim(), password, name: name.trim(), birthdate })
+          : await api.login({ email: email.trim(), password });
+      if (res.ok && res.token && res.user) {
+        onSignIn(res.token, res.user);
+      } else {
+        setError(res.error ?? "صار خطأ، جرّب مرة ثانية");
+      }
+    } catch {
+      setError("ما قدرنا نوصل للخادم، تأكد من الإنترنت وجرّب مرة ثانية");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inputCls =
+    "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-base outline-none focus:border-[var(--accent)]";
+  return (
+    <main className="mx-auto w-full max-w-xl px-4 pb-16 pt-6">
+      <button type="button" onClick={onBack} aria-label="رجوع" className="py-2 font-bold text-[var(--dim)]">
+        › رجوع
+      </button>
+      <div className="hero-stage mt-2 px-5 py-8 text-center">
+        <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
+          ✦ صالة الشبح ✦
+        </p>
+        <h1 className="relative z-10 mt-4 text-3xl font-black">
+          {tab === "register" ? "اعمل حسابك وادخل الصف" : "أهلًا برجعتك للصالة"}
+        </h1>
+        <p className="relative z-10 mt-2 text-sm text-[var(--dim)]">
+          حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
+        </p>
+      </div>
+
+      <div className="mt-6 flex gap-1.5" role="group" aria-label="نوع الدخول">
+        {(
+          [
+            ["register", "حساب جديد"],
+            ["login", "تسجيل الدخول"],
+          ] as Array<["register" | "login", string]>
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            aria-label={label}
+            onClick={() => { setTab(value); setError(null); }}
+            className={`flex-1 rounded-full px-4 py-3 font-black ${
+              tab === value
+                ? "btn-primary text-[var(--on-accent)]"
+                : "border border-[var(--border)] text-[var(--dim)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <form
+        className="glass-card mt-4 flex flex-col gap-3 rounded-3xl p-5"
+        onSubmit={(e) => { e.preventDefault(); void submit(); }}
+      >
+        {tab === "register" && (
+          <>
+            <label className="text-sm font-bold" htmlFor="auth-name">الاسم الكامل</label>
+            <input id="auth-name" name="name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="مثال: حسام أبو بطنين" autoComplete="name" />
+          </>
+        )}
+        <label className="text-sm font-bold" htmlFor="auth-email">الجيميل</label>
+        <input id="auth-email" name="email" className={inputCls} dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" autoComplete="email" />
+        <label className="text-sm font-bold" htmlFor="auth-password">كلمة المرور</label>
+        <input id="auth-password" name="password" className={inputCls} dir="ltr" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete={tab === "register" ? "new-password" : "current-password"} />
+        {tab === "register" && (
+          <>
+            <label className="text-sm font-bold" htmlFor="auth-birthdate">تاريخ الميلاد</label>
+            <input id="auth-birthdate" className={inputCls} dir="ltr" type="date" value={birthdate} onChange={(e) => setBirthdate(e.target.value)} />
+          </>
+        )}
+        {error && (
+          <p role="alert" className="rounded-2xl border border-red-400/40 bg-red-400/10 px-4 py-3 text-sm font-bold text-red-300">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          aria-label={tab === "register" ? "إنشاء الحساب والدخول" : "تسجيل الدخول الآن"}
+          className="btn-primary mt-1 rounded-full px-5 py-4 text-base font-black text-[var(--on-accent)] disabled:opacity-60"
+        >
+          {busy ? "لحظة…" : tab === "register" ? "سجّل الآن وادخل الصالة" : "سجّل دخولك وكمّل"}
+        </button>
+        <p className="text-center text-xs text-[var(--dim)]">
+          {tab === "register"
+            ? "عندك حساب من قبل؟ بدّل لتسجيل الدخول فوق وادخل عطول."
+            : "لسا ما عندك حساب؟ بدّل لحساب جديد فوق وسجّل بدقيقة."}
+        </p>
+      </form>
+    </main>
+  );
+}
+
+
+function GhostFigure({ exerciseId, size = 92 }: { exerciseId: string; size?: number }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const pts = ghostPoseAt(exerciseId, exerciseId.startsWith("dabke") ? 0.25 : 0.5);
+    drawSkeleton(ctx, pts, canvas.width, canvas.height, {
+      color: "#22d3ee",
+      alpha: 0.95,
+      lineWidth: Math.max(3, canvas.width / 45),
+      glow: true,
+      jointColor: "#a5f3fc",
+    });
+  }, [exerciseId, size]);
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+      className="shrink-0"
+    />
+  );
+}
+
+function Home({
+  data,
+  loading,
+  graphics,
+  onGraphics,
+  user,
+  authToken,
+  onAuth,
+  onSignOut,
+  onPick,
+}: {
+  data: SessionsData | undefined;
+  loading: boolean;
+  graphics: GraphicsLevel;
+  onGraphics: (g: GraphicsLevel) => void;
+  user: AccountUser | null;
+  authToken: string | null;
+  onAuth: () => void;
+  onSignOut: () => void;
+  onPick: (e: Exercise) => void;
+}) {
+  const queryClient = useQueryClient();
+  const del = useMutation({
+    mutationFn: (id: number) => api.deleteSession({ id, token: authToken }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+
+  const sectionBlock = (section: Section, title: string, sub: string) => (
+    <section className="mt-8">
+      <h2 className="section-title text-2xl font-black">{title}</h2>
+      <p className="mt-1 text-sm text-[var(--dim)]">{sub}</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {EXERCISES.filter((e) => e.section === section).map((e) => {
+          const best = data?.bestByExercise[e.id];
+          return (
+            <button
+              key={e.id}
+              type="button"
+              onClick={() => onPick(e)}
+              aria-label={`ابدأ تدريب ${e.name}`}
+              className="card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start"
+            >
+              <GhostFigure exerciseId={e.id} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className="text-xl font-bold">{e.name}</span>
+                  <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
+                    {e.level}
+                  </span>
+                  {best != null && (
+                    <span className="rounded-full bg-[var(--surface2)] px-2 py-0.5 text-xs font-bold text-[var(--good)]">
+                      أفضل إتقان {best}٪
+                    </span>
+                  )}
+                </span>
+                <span className="mt-1 block text-sm text-[var(--dim)]">{e.tagline}</span>
+                <span className="mt-2 block text-xs text-[var(--accent)]">
+                  بيصححلك: {e.corrects.join(" · ")}
+                </span>
+                <span className="mastery-track mt-3 block" aria-hidden="true">
+                  <span
+                    className="mastery-fill block"
+                    style={{ width: `${best ?? 0}%` }}
+                  />
+                </span>
+                <span className="mt-1 block text-[11px] font-bold text-[var(--dim)]">
+                  {best != null
+                    ? `إتقانك ${best}٪ — الشبح ${best >= 80 ? "قرب يختفي" : "لسا ظاهر معك"}`
+                    : "لسا ما جرّبتها — الشبح بيشرحلك أول مرة"}
+                </span>
+              </span>
+              <span aria-hidden="true" className="text-2xl text-[var(--dim)]">‹</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+      <header className="pt-4">
+        <div className="hero-stage px-5 pb-6 pt-6 text-center">
+          <img
+            src={gymHero}
+            alt=""
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover opacity-70"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(5,7,13,.55), rgba(5,7,13,.25) 40%, rgba(5,7,13,.88))",
+            }}
+          />
+          <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
+            ✦ صالة الشبح ✦ جيم ودبكة ✦
+          </p>
+          <div className="relative z-10 mx-auto -mb-2 mt-1 w-fit">
+            <AnimatedGhost />
+          </div>
+          <h1 className="headline-gradient relative z-10 text-4xl font-black leading-tight sm:text-5xl">
+            الشبح بيعلّمك…
+            <br />
+            وبعدين بيختفي
+          </h1>
+          <p className="relative z-10 mx-auto mt-3 max-w-xl text-base leading-relaxed text-[var(--dim)]">
+            حط الجوال قدامك وقلّد المدرب الشفاف. بيشرحلك الحركة خطوة خطوة ببطء،
+            وبعدين الكاميرا بتتابع جسمك وتصححك بصوت عالٍ لحد ما تعملها لحالك.
+          </p>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
+          <span className="rounded-full border border-[var(--border)] px-3 py-1.5">تتبع جسم مباشر على جوالك</span>
+          <span className="rounded-full border border-[var(--border)] px-3 py-1.5">تصحيح بالصوت</span>
+          <span className="rounded-full border border-[var(--border)] px-3 py-1.5">أوامر بالمايك: أعد · أبطأ · وقف</span>
+          <span className="rounded-full border border-[var(--border)] px-3 py-1.5">فيديوك ما بيطلع من جوالك</span>
+        </div>
+      </header>
+
+      {data && data.totalSessions > 0 && (
+        <div className="mt-6 grid grid-cols-3 gap-3 text-center">
+          <div className="glass-card rounded-[var(--radius)] p-3">
+            <p className="text-2xl font-black text-[var(--accent)]">{data.totalSessions}</p>
+            <p className="text-xs font-bold text-[var(--dim)]">جلسة خلصتها</p>
+          </div>
+          <div className="glass-card rounded-[var(--radius)] p-3">
+            <p className="text-2xl font-black text-[var(--good)]">{data.totalReps}</p>
+            <p className="text-xs font-bold text-[var(--dim)]">تكرار وخطوة صح</p>
+          </div>
+          <div className="glass-card rounded-[var(--radius)] p-3">
+            <p className="text-2xl font-black text-[var(--warn)]">
+              {Math.max(0, ...Object.values(data.bestByExercise))}٪
+            </p>
+            <p className="text-xs font-bold text-[var(--dim)]">أعلى إتقان وصلته</p>
+          </div>
+        </div>
+      )}
+
+      <div className="glass-card mt-6 rounded-3xl p-4">
+        {user ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate font-black">أهلًا {user.name} 👋</h2>
+              <p className="mt-0.5 truncate text-xs text-[var(--dim)]" dir="ltr">{user.email}</p>
+              <p className="mt-1 text-sm font-bold text-[var(--accent)]">
+                {levelTitle(data)} · {totalMinutes(data)} دقيقة تدريب
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="تسجيل الخروج"
+              className="shrink-0 rounded-full border border-[var(--border)] px-4 py-2.5 text-sm font-black"
+            >
+              خروج
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-black">حسابك بالصالة</h2>
+              <p className="mt-0.5 text-xs text-[var(--dim)]">
+                سجّل بالجيميل عشان تقدمك وجلساتك ينحفظوا باسمك.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onAuth}
+              aria-label="إنشاء حساب أو تسجيل الدخول"
+              className="btn-primary shrink-0 rounded-full px-5 py-3 text-sm font-black text-[var(--on-accent)]"
+            >
+              سجّل الآن
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="glass-card mt-6 rounded-3xl p-4">
+        <div className="flex flex-col gap-3">
+          <div>
+            <h2 className="font-black">رسوميات الجهاز</h2>
+            <p className="mt-0.5 text-xs text-[var(--dim)]">
+              اخترنا لك المستوى المناسب تلقائيًا، واختيارك بينحفظ.
+            </p>
+          </div>
+          <div className="flex w-full gap-1.5" role="group" aria-label="مستوى الرسوميات">
+            {(
+              [
+                ["smooth", "سلس"],
+                ["medium", "متوسط"],
+                ["strong", "قوي"],
+              ] as Array<[GraphicsLevel, string]>
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={graphics === value}
+                aria-label={`رسوميات ${label}`}
+                onClick={() => onGraphics(value)}
+                className={`flex-1 whitespace-nowrap rounded-full px-3.5 py-2.5 text-sm font-black ${
+                  graphics === value
+                    ? "btn-primary text-[var(--on-accent)]"
+                    : "border border-[var(--border)] text-[var(--dim)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {sectionBlock("gym", "الجيم", "تمارين بيت أساسية بعدّ تكرارات وتصحيح ظهر وركب وكوع.")}
+      {sectionBlock("dabke", "الدبكة", "خطوات على الإيقاع، وتصحيح رجل يمين وشمال وتأخير.")}
+
+      <div className="mt-4 rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+        <span className="font-bold text-[var(--text)]">كرة القدم — قريبًا.</span>{" "}
+        بنبدأ بالجيم والدبكة وبنثبت دقة التصحيح، وبعدها بنضيف رياضات ثانية وحدة وحدة.
+      </div>
+
+      <section className="mt-10">
+        <h2 className="section-title text-2xl font-black">سجلّك</h2>
+        {loading && <p className="mt-3 text-sm text-[var(--dim)]">عم بحمّل سجلّك…</p>}
+        {!loading && (!data || data.sessions.length === 0) && (
+          <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+            لسا ما في جلسات. اختار تمرين أو خطوة دبكة وابدأ أول جلسة، ونتيجتك بتنحفظ هون.
+          </p>
+        )}
+        {data && data.sessions.length > 0 && (
+          <ul className="mt-4 divide-y divide-[var(--border)] rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+            {data.sessions.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold">
+                    {s.exerciseName}
+                    <span className="ms-2 text-xs font-bold text-[var(--dim)]">
+                      {s.mode === "demo" ? "تجريبي" : s.mode === "test" ? "اختبار بدون شبح" : "كاميرا"}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-[var(--dim)]">
+                    {new Date(s.createdAt).toLocaleString("ar", {
+                      day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+                    })}
+                    {" · "}{s.reps} تكرار/خطوة
+                    {s.errors.length > 0 && <> · أكثر غلط: {s.errors[0]}</>}
+                  </p>
+                </div>
+                <span
+                  className="text-xl font-black"
+                  style={{ color: s.score >= 80 ? "var(--good)" : s.score >= 55 ? "var(--warn)" : "var(--bad)" }}
+                >
+                  {s.score}٪
+                </span>
+                <button
+                  type="button"
+                  aria-label={`احذف جلسة ${s.exerciseName}`}
+                  onClick={() => del.mutate(s.id)}
+                  className="rounded-full px-2 text-lg text-[var(--dim)]"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
+
+// -------------------------------------------------------------------- setup
+
+function Setup({
+  exercise,
+  best,
+  onBack,
+  onStart,
+}: {
+  exercise: Exercise;
+  best: number | null;
+  onBack: () => void;
+  onStart: (mode: Mode, target: number, speed: number) => void;
+}) {
+  const [target, setTarget] = useState(exercise.targets[1] ?? exercise.targets[0] ?? 12);
+  const [testMode, setTestMode] = useState(false);
+  const [speed, setSpeed] = useState(1);
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+      <button type="button" onClick={onBack} className="mt-4 text-sm font-bold text-[var(--accent)]">
+        › رجوع
+      </button>
+      <div className="mt-2 flex items-center gap-4">
+        <GhostFigure exerciseId={exercise.id} size={110} />
+        <div>
+          <h1 className="text-3xl font-black">{exercise.name}</h1>
+          <p className="mt-1 text-sm text-[var(--dim)]">{exercise.tagline}</p>
+          {best != null && (
+            <p className="mt-1 text-sm font-bold text-[var(--good)]">أفضل إتقان إلك: {best}٪</p>
+          )}
+        </div>
+      </div>
+
+      <div className="glass-card mt-6 rounded-[var(--radius)] p-4">
+        <h2 className="font-bold">كيف تجهّز حالك</h2>
+        <p className="mt-2 leading-relaxed text-[var(--dim)]">{exercise.setup}</p>
+        <p className="mt-3 text-sm">
+          <span className="font-bold text-[var(--accent)]">المدرب بيصححلك: </span>
+          {exercise.corrects.join(" · ")}
+        </p>
+      </div>
+
+      <div className="glass-card mt-4 rounded-[var(--radius)] p-4">
+        <h2 className="font-bold">قبل ما تبدأ، زبّط هدول</h2>
+        <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-[var(--dim)]">
+          <li>💡 <span className="font-bold text-[var(--text)]">إضاءة منيحة:</span> ضو الغرفة شغال أو قريب من شباك، والضو مش وراك.</li>
+          <li>📱 <span className="font-bold text-[var(--text)]">جوال ثابت:</span> على كرسي أو طاولة وما بيهتز، ومستقيم مش مايل.</li>
+          <li>🧍 <span className="font-bold text-[var(--text)]">جسمك كله مبين:</span> من الراس للرجلين، والجوال مش لازم يكون بعيد كتير.</li>
+          <li>👕 <span className="font-bold text-[var(--text)]">لبس واضح:</span> لون لبسك مختلف عن لون الخلفية وراك.</li>
+          <li>🔊 <span className="font-bold text-[var(--text)]">الصوت عالي:</span> عشان تسمع التصحيح وانت بعيد عن الشاشة.</li>
+        </ul>
+        <p className="mt-2 text-xs text-[var(--dim)]">
+          وإذا صار شي غلط أثناء التمرين — اهتزت الكاميرا أو ضعفت الإضاءة — المدرب بيقلك شو تعمل بالضبط.
+        </p>
+      </div>
+
+      <h2 className="mt-6 font-bold">هدف الجلسة</h2>
+      <div className="mt-2 flex gap-2" role="group" aria-label="هدف الجلسة">
+        {exercise.targets.map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={target === t}
+            onClick={() => setTarget(t)}
+            className={`flex-1 rounded-[var(--radius)] border px-3 py-3 font-black ${
+              target === t
+                ? "border-[var(--accent)] bg-[var(--surface2)] text-[var(--accent)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+            }`}
+          >
+            {t} {exercise.unit}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6 grid grid-cols-3 gap-2 text-center text-xs font-bold">
+        {[
+          ["١", "حط الجوال قدامك", "على كرسي أو طاولة، مش بعيد كتير"],
+          ["٢", "وقف بمكانك", "خلي جسمك كله يبين بالشاشة"],
+          ["٣", "قلّد الشبح", "واسمع التصحيح، بدون ما تلمس الشاشة"],
+        ].map(([num, title, sub]) => (
+          <div key={num} className="glass-card rounded-[var(--radius)] p-3">
+            <p className="mx-auto grid h-8 w-8 place-items-center rounded-full bg-[var(--accent)] font-black text-[var(--on-accent)]">
+              {num}
+            </p>
+            <p className="mt-2 text-sm">{title}</p>
+            <p className="mt-1 font-normal leading-relaxed text-[var(--dim)]">{sub}</p>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="mt-6 font-bold">سرعة الشبح</h2>
+      <div className="mt-2 flex gap-2" role="group" aria-label="سرعة الشبح">
+        {[
+          { label: "على مهلي", value: 1.35 },
+          { label: "عادية", value: 1 },
+          { label: "سريعة", value: 0.72 },
+        ].map((opt) => (
+          <button
+            key={opt.label}
+            type="button"
+            aria-pressed={speed === opt.value}
+            onClick={() => setSpeed(opt.value)}
+            className={`flex-1 rounded-[var(--radius)] border px-3 py-3 font-black ${
+              speed === opt.value
+                ? "border-[var(--accent)] bg-[var(--surface2)] text-[var(--accent)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      <label className="mt-5 flex cursor-pointer items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+        <input
+          type="checkbox"
+          checked={testMode}
+          onChange={(e) => setTestMode(e.target.checked)}
+          className="h-6 w-6 accent-[#22d3ee]"
+          aria-label="اختبار بدون الشبح"
+        />
+        <span>
+          <span className="block font-bold">اختبر حالك بدون الشبح</span>
+          <span className="block text-sm text-[var(--dim)]">
+            الشبح بيختفي تمامًا، والكاميرا والتصحيح بيضلوا شغالين. هاد امتحان الإتقان الحقيقي.
+          </span>
+        </span>
+      </label>
+
+      <button
+        type="button"
+        onClick={() => { unlockVoice(); onStart(testMode ? "test" : "camera", target, speed); }}
+        className="mt-6 w-full btn-primary rounded-[var(--radius)] py-4 text-lg font-black text-[var(--on-accent)]"
+      >
+        {testMode ? "ابدأ الاختبار بالكاميرا" : "ابدأ بالكاميرا"}
+      </button>
+      <button
+        type="button"
+        onClick={() => { unlockVoice(); onStart("demo", target, speed); }}
+        className="mt-3 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3.5 font-bold"
+      >
+        جرّب بوضع تجريبي (جسم افتراضي، بدون كاميرا)
+      </button>
+      <p className="mt-3 text-center text-xs leading-relaxed text-[var(--dim)]">
+        الكاميرا بتشتغل على جوالك نفسه وتتبع الجسم بصير محليًا؛ ما في فيديو بيطلع من الجهاز.
+        الوضع التجريبي لتشوف كيف بيشتغل المدرب قبل ما تصوّر حالك.
+      </p>
+    </main>
+  );
+}
+
+// -------------------------------------------------------------------- stage
+
+interface Hud {
+  reps: number;
+  score: number;
+  feedback: string;
+  feedbackKind: "good" | "bad" | "info";
+  ghostPct: number;
+  bodySeen: boolean;
+  expectedSide: "right" | "left" | null;
+  framing: string | null;
+  envHint: string | null;
+  streak: number;
+  detected: string;
+  lightOk: boolean | null;
+  steadyOk: boolean | null;
+}
+
+interface EngineState {
+  cycle: number;
+  tempoFactor: number;
+  reps: number;
+  qualitySum: number;
+  qualityCount: number;
+  phase: "up" | "down";
+  minAngle: number;
+  repErrors: Set<string>;
+  errorCounts: Map<string, number>;
+  goodTime: number;
+  totalTime: number;
+  lastStepIndex: number;
+  stepGood: boolean;
+  stepWrongFoot: boolean;
+  beatsTotal: number;
+  beatsGood: number;
+  streak: number;
+  bestStreak: number;
+  stepQualitySum: number;
+  stepBestLift: number;
+  stepFirstLiftFrac: number;
+  lastImpactCycle: number;
+  lastImpactSide: "right" | "left" | null;
+  startedAt: number;
+  elapsed: number;
+  lastSpoken: Map<string, number>;
+  finished: boolean;
+}
+
+function freshEngine(tempoFactor = 1): EngineState {
+  return {
+    cycle: 0,
+    tempoFactor,
+    reps: 0,
+    qualitySum: 0,
+    qualityCount: 0,
+    phase: "up",
+    minAngle: 999,
+    repErrors: new Set(),
+    errorCounts: new Map(),
+    goodTime: 0,
+    totalTime: 0,
+    lastStepIndex: -1,
+    stepGood: false,
+    stepWrongFoot: false,
+    beatsTotal: 0,
+    beatsGood: 0,
+    streak: 0,
+    bestStreak: 0,
+    stepQualitySum: 0,
+    stepBestLift: 0,
+    stepFirstLiftFrac: -1,
+    lastImpactCycle: -9,
+    lastImpactSide: null,
+    startedAt: performance.now(),
+    elapsed: 0,
+    lastSpoken: new Map(),
+    finished: false,
+  };
+}
+
+function Stage({
+  exercise,
+  mode,
+  target,
+  speed,
+  graphics,
+  authToken,
+  prevBest,
+  onExit,
+  onFinish,
+}: {
+  exercise: Exercise;
+  mode: Mode;
+  target: number;
+  speed: number;
+  graphics: GraphicsLevel;
+  authToken: string | null;
+  prevBest: number | null;
+  onExit: () => void;
+  onFinish: (r: SessionResult) => void;
+}) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (r: SessionResult) =>
+      api.saveSession({
+        exerciseId: r.exercise.id,
+        exerciseName: r.exercise.name,
+        mode: r.mode,
+        reps: r.reps,
+        score: r.score,
+        errors: r.errors,
+        durationSec: r.durationSec,
+        token: authToken,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+  });
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<EngineState>(freshEngine(speed));
+  const pausedRef = useRef(false);
+  const mutedRef = useRef(false);
+  const landmarkerRef = useRef<PoseLandmarker | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const latestPtsRef = useRef<Pt[] | null>(null);
+  const smoothPtsRef = useRef<Pt[] | null>(null);
+  const lastDetectRef = useRef(0);
+  const ghostAlphaRef = useRef(mode === "test" ? 0 : 0.9);
+
+  const [paused, setPaused] = useState(false);
+  const isDabke = exercise.kind === "steps";
+  const teachLines = TEACH_LINES[isDabke ? "dabke" : exercise.id] ?? DABKE_TEACH;
+  const [started, setStarted] = useState(false);
+  const startedRef = useRef(false);
+  const [teaching, setTeaching] = useState(mode === "demo");
+  const teachingRef = useRef(mode === "demo");
+  const taughtRef = useRef(false);
+  const teachStepRef = useRef(-1);
+  const teachTRef = useRef(0);
+  const ghostCycleRef = useRef(0);
+  const [teachStep, setTeachStep] = useState(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const frameTimerRef = useRef(0);
+  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevGrayRef = useRef<Float32Array | null>(null);
+  const shakeStreakRef = useRef(0);
+  const lastEnvCheckRef = useRef(0);
+  const envStateRef = useRef<{ hint: string | null; lightOk: boolean | null; steadyOk: boolean | null }>({
+    hint: null,
+    lightOk: null,
+    steadyOk: null,
+  });
+  const envSpokenRef = useRef<Map<string, number>>(new Map());
+  const activityRef = useRef<ActivitySample[]>([]);
+  const lastActivityCheckRef = useRef(0);
+  const wrongSinceRef = useRef(0);
+  const lastWrongWarnRef = useRef(0);
+  const detectedRef = useRef<Activity>("other");
+  const hasMovedRef = useRef(false);
+  const lastWaitMsgRef = useRef(0);
+  const [muted, setMuted] = useState(false);
+  const [micOn, setMicOn] = useState(false);
+  const [camState, setCamState] = useState<"demo" | "loading" | "ready" | "error">(
+    mode === "demo" ? "demo" : "loading",
+  );
+  const [camError, setCamError] = useState("");
+  const [demoErrors, setDemoErrors] = useState(true);
+  const demoErrorsRef = useRef(true);
+  const [demoWrong, setDemoWrong] = useState(false);
+  const demoWrongRef = useRef(false);
+  const [hud, setHud] = useState<Hud>({
+    reps: 0,
+    score: 100,
+    feedback: mode === "demo" ? "وضع تجريبي: جسم افتراضي بيقلّد الشبح" : "جهّز حالك قدام الكاميرا…",
+    feedbackKind: "info",
+    ghostPct: mode === "test" ? 0 : 90,
+    bodySeen: mode === "demo",
+    expectedSide: null,
+    framing: null,
+    envHint: null,
+    streak: 0,
+    lightOk: null,
+    steadyOk: null,
+    detected: "other",
+  });
+  const hudRef = useRef(hud);
+  hudRef.current = hud;
+
+  const finish = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.finished) return;
+    eng.finished = true;
+    const score =
+      exercise.kind === "hold"
+        ? Math.round(eng.totalTime > 0 ? (eng.goodTime / eng.totalTime) * 100 : 0)
+        : exercise.kind === "steps"
+          ? Math.round(eng.beatsTotal > 0 ? eng.stepQualitySum / eng.beatsTotal : 0)
+          : Math.round(eng.qualityCount > 0 ? eng.qualitySum / eng.qualityCount : 0);
+    const reps =
+      exercise.kind === "hold" ? Math.floor(eng.goodTime) : exercise.kind === "steps" ? eng.beatsGood : eng.reps;
+    const errors = [...eng.errorCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([msg]) => msg);
+    const result: SessionResult = {
+      exercise,
+      mode,
+      reps,
+      score: Math.max(0, Math.min(100, score)),
+      errors,
+      durationSec: Math.round(eng.elapsed),
+      prevBest: mode === "demo" ? null : prevBest,
+    };
+    if (!mutedRef.current) {
+      speak(
+        result.score >= 80
+          ? `خلصت! إتقانك ${result.score} بالمية. وحش!`
+          : `خلصت الجلسة. إتقانك ${result.score} بالمية. كمّل تدريب وبتصير أحسن.`,
+        true,
+      );
+    }
+    saveRef.current.mutate(result);
+    onFinish(result);
+  }, [exercise, mode, prevBest, onFinish]);
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+
+  const restart = useCallback(() => {
+    engineRef.current = freshEngine(speed);
+    ghostAlphaRef.current = mode === "test" ? 0 : 0.9;
+    setHud((h) => ({ ...h, reps: 0, score: 100, feedback: "من الأول! قلّد الشبح", feedbackKind: "info" }));
+    if (!mutedRef.current) speak("من الأول", true);
+  }, [mode, speed]);
+
+  // ---- camera + model ------------------------------------------------------
+  useEffect(() => {
+    if (mode === "demo") return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          // No forced resolution/aspect: take the camera's widest natural
+          // frame so the body fits without standing far away.
+          video: { facingMode: "user" },
+          audio: false,
+        });
+        const track = stream.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() as
+          | { zoom?: { min: number; max: number } }
+          | undefined;
+        if (track && caps?.zoom) {
+          await track
+            .applyConstraints({
+              advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet],
+            })
+            .catch(() => undefined);
+        }
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+        const vision = await import("@mediapipe/tasks-vision");
+        const fileset = await vision.FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
+        );
+        const landmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            delegate: "GPU",
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+        });
+        if (cancelled) {
+          landmarker.close();
+          return;
+        }
+        landmarkerRef.current = landmarker;
+        setCamState("ready");
+        if (!mutedRef.current) speak(`يلا، ${exercise.name}. قلّد الشبح`, true);
+      } catch (err) {
+        if (cancelled) return;
+        setCamState("error");
+        setCamError(
+          err instanceof Error && err.name === "NotAllowedError"
+            ? "الكاميرا مرفوضة. اسمح للكاميرا من إعدادات المتصفح، أو جرّب الوضع التجريبي."
+            : "ما قدرنا نشغّل الكاميرا أو نموذج تتبع الجسم. تأكد من الإنترنت أول مرة (النموذج بينزّل مرة وحدة)، أو جرّب الوضع التجريبي.",
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      landmarkerRef.current?.close();
+      landmarkerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  // ---- main loop -----------------------------------------------------------
+  useEffect(() => {
+    let last = performance.now();
+    let hudTimer = 0;
+
+    const sayFeedback = (msg: string, kind: Hud["feedbackKind"], speakIt: boolean) => {
+      const eng = engineRef.current;
+      if (hudRef.current.feedback !== msg) {
+        setHud((h) => ({ ...h, feedback: msg, feedbackKind: kind }));
+      }
+      if (speakIt && !mutedRef.current) {
+        const now = performance.now();
+        const lastSaid = eng.lastSpoken.get(msg) ?? 0;
+        if (now - lastSaid > 2800) {
+          eng.lastSpoken.set(msg, now);
+          speak(msg);
+        }
+      }
+    };
+
+    const noteError = (msg: string) => {
+      const eng = engineRef.current;
+      eng.repErrors.add(msg);
+      eng.errorCounts.set(msg, (eng.errorCounts.get(msg) ?? 0) + 1);
+      sayFeedback(msg, "bad", true);
+    };
+
+    const frame = () => {
+      const now = performance.now();
+      const dt = Math.min(0.34, (now - last) / 1000);
+      last = now;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      if (parent) {
+        const w = parent.clientWidth;
+        const h = parent.clientHeight;
+        const dpr = Math.min(graphics === "smooth" ? 1 : graphics === "medium" ? 1.5 : 2, window.devicePixelRatio || 1);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+      }
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const eng = engineRef.current;
+      const running =
+        startedRef.current && !pausedRef.current && !eng.finished && camState !== "error";
+      if (teachingRef.current && !pausedRef.current && camState !== "error") {
+        // Slow-motion teaching: narration first, then the ghost performs
+        // exactly that phase (lift, then stomp, per leg for dabke).
+        teachTRef.current += dt / 3.4; // each explained phase gets a full 3.4s
+        const step = Math.floor(teachTRef.current);
+        const phaseFrac = teachTRef.current - step;
+        const move = Math.max(0, Math.min(1, (phaseFrac - 0.45) / 0.55));
+        if (isDabke) {
+          // Map teach phases to ghost cycles so words and legs match:
+          // 0 lift R, 1 stomp R, 2 lift L, 3 stomp L, 4 arms hold,
+          // 5-7 alternating steps.
+          const map: Array<[number, number]> = [
+            [0, 0], [0, 1 / 6], [1 / 6, 2 / 6], [2 / 6, 4 / 6],
+            [4 / 6, 5 / 6], [5 / 6, 1], [1, 2], [2, 3],
+          ];
+          const seg = map[Math.min(step, map.length - 1)] ?? [0, 0];
+          ghostCycleRef.current = seg[0] + (seg[1] - seg[0]) * move;
+        } else {
+          ghostCycleRef.current = teachTRef.current / 2;
+        }
+        eng.cycle = ghostCycleRef.current;
+        if (step !== teachStepRef.current && step < teachLines.length) {
+          teachStepRef.current = step;
+          setTeachStep(step);
+          if (!mutedRef.current) speak(teachLines[step] ?? "", true);
+        }
+        if (teachTRef.current >= teachLines.length) {
+          teachingRef.current = false;
+          taughtRef.current = true;
+          setTeaching(false);
+          eng.cycle = 0;
+          eng.lastStepIndex = -1;
+          startedRef.current = true;
+          setStarted(true);
+          if (!mutedRef.current) speak("هسا دورك! بسرعة طبيعية، ادقّ مع الشبح", true);
+          setHud((h) => ({
+            ...h,
+            feedback: "دورك! ادقّ مع الشبح بسرعة طبيعية",
+            feedbackKind: "good",
+          }));
+        }
+      } else if (running) {
+        eng.elapsed += dt;
+        eng.cycle += dt / (exercise.cycleSec * eng.tempoFactor);
+      }
+
+      // user pose
+      let pts: Pt[] | null = null;
+      if (mode === "demo") {
+        const demoId = demoWrongRef.current
+          ? exercise.id === "pushup"
+            ? "squat"
+            : "pushup"
+          : exercise.id;
+        pts = demoPoseAt(demoId, eng.cycle, demoErrorsRef.current);
+      } else if (landmarkerRef.current && videoRef.current && videoRef.current.readyState >= 2) {
+        if (now - lastDetectRef.current > (graphics === "smooth" ? 55 : graphics === "medium" ? 33 : 16)) {
+          lastDetectRef.current = now;
+          try {
+            const res = landmarkerRef.current.detectForVideo(videoRef.current, now);
+            const first = res.landmarks[0];
+            if (first) {
+              const raw = first.map((p) => ({
+                x: 1 - p.x,
+                y: p.y,
+                visibility: p.visibility ?? 1,
+              }));
+              const prevSmooth = smoothPtsRef.current;
+              smoothPtsRef.current = prevSmooth
+                ? raw.map((p, i) => {
+                    const q = prevSmooth[i] ?? p;
+                    return {
+                      x: q.x + (p.x - q.x) * 0.55,
+                      y: q.y + (p.y - q.y) * 0.55,
+                      visibility: p.visibility,
+                    };
+                  })
+                : raw;
+              latestPtsRef.current = smoothPtsRef.current;
+            } else {
+              latestPtsRef.current = null;
+              smoothPtsRef.current = null;
+            }
+          } catch {
+            /* keep last pose */
+          }
+        }
+        pts = latestPtsRef.current;
+      }
+
+      // ghost (fades as mastery rises; hidden in test mode)
+      const liveScore =
+        exercise.kind === "steps"
+          ? eng.beatsTotal > 0
+            ? eng.stepQualitySum / eng.beatsTotal
+            : 50
+          : exercise.kind === "hold"
+            ? eng.totalTime > 2
+              ? (eng.goodTime / eng.totalTime) * 100
+              : 50
+            : eng.qualityCount > 0
+              ? eng.qualitySum / eng.qualityCount
+              : 50;
+      // Ghost presence: starts fully visible, fades clearly as correct
+      // streak + live mastery rise, and returns when performance drops.
+      const doneCount =
+        exercise.kind === "steps" ? eng.beatsGood : exercise.kind === "hold" ? eng.goodTime : eng.reps;
+      const mastery =
+        doneCount <= 0
+          ? 0
+          : Math.min(100, liveScore * 0.78 + Math.min(26, eng.streak * 3.2) + Math.min(10, doneCount));
+      const targetAlpha =
+        mode === "test" ? 0 : Math.max(0.04, Math.min(0.95, 1.08 - mastery / 92));
+      ghostAlphaRef.current += (targetAlpha - ghostAlphaRef.current) * Math.min(1, dt * 2.2);
+      // Displayed video rect (object-contain): landmarks and ghost are drawn
+      // inside it so nothing is cropped or zoomed.
+      const video = videoRef.current;
+      let rect = { x: 0, y: 0, w: W, h: H };
+      if (mode !== "demo" && video && video.videoWidth > 0) {
+        const scale = Math.min(W / video.videoWidth, H / video.videoHeight);
+        rect = {
+          x: (W - video.videoWidth * scale) / 2,
+          y: (H - video.videoHeight * scale) / 2,
+          w: video.videoWidth * scale,
+          h: video.videoHeight * scale,
+        };
+      }
+      const inRect = (list: Pt[]): Pt[] =>
+        list.map((pt) => ({
+          x: (rect.x + pt.x * rect.w) / W,
+          y: (rect.y + pt.y * rect.h) / H,
+          visibility: pt.visibility,
+        }));
+
+      // Framing coach + auto countdown for camera modes.
+      let framing: string | null = null;
+      if (mode !== "demo" && pts) {
+        const ys = pts.map((pt) => pt.y);
+        const xs = pts.map((pt) => pt.x);
+        const bodyH = Math.max(...ys) - Math.min(...ys);
+        const bodyW = Math.max(...xs) - Math.min(...xs);
+        if (Math.min(...ys) < 0.03 || Math.max(...ys) > 0.99) {
+          framing = "راسك أو رجليك طالعين برا الشاشة — ابعد خطوة وحدة بس";
+        } else if (bodyH > 0.94 || bodyW > 0.96) {
+          framing = "إنت قريب كتير — ابعد خطوة وحدة";
+        } else if (bodyH < 0.42) {
+          framing = "إنت بعيد — قرّب شوي، ما في داعي تبعد كتير";
+        }
+        if (!startedRef.current && !pausedRef.current) {
+          if (framing === null && !envStateRef.current.hint) {
+            frameTimerRef.current += dt;
+            const remain = Math.ceil(3 - frameTimerRef.current);
+            setCountdown(remain > 0 ? remain : null);
+            if (frameTimerRef.current >= 3) {
+              setCountdown(null);
+              if (!taughtRef.current) {
+                teachingRef.current = true;
+                setTeaching(true);
+                eng.cycle = 0;
+                teachTRef.current = 0;
+                teachStepRef.current = -1;
+                if (!mutedRef.current) speak("أول شي شوف الشبح واتعلّم الحركة", true);
+              } else {
+                startedRef.current = true;
+                setStarted(true);
+                if (!mutedRef.current) speak("يلا، ابدأ!", true);
+              }
+            }
+          } else {
+            frameTimerRef.current = 0;
+            setCountdown(null);
+          }
+        }
+      }
+
+      // Environment coach: lighting, camera shake, phone tilt.
+      if (mode !== "demo" && video && video.readyState >= 2 && now - lastEnvCheckRef.current > 600) {
+        lastEnvCheckRef.current = now;
+        try {
+          if (!sampleCanvasRef.current) sampleCanvasRef.current = document.createElement("canvas");
+          const sc = sampleCanvasRef.current;
+          sc.width = 48;
+          sc.height = 36;
+          const sctx = sc.getContext("2d", { willReadFrequently: true });
+          if (sctx) {
+            sctx.drawImage(video, 0, 0, 48, 36);
+            const data = sctx.getImageData(0, 0, 48, 36).data;
+            const gray = new Float32Array(48 * 36);
+            let lumSum = 0;
+            for (let i = 0; i < gray.length; i++) {
+              const r = data[i * 4] ?? 0;
+              const g = data[i * 4 + 1] ?? 0;
+              const b = data[i * 4 + 2] ?? 0;
+              gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+              lumSum += gray[i] ?? 0;
+            }
+            const avgLum = lumSum / gray.length;
+            // Corner-strip frame difference = camera shake (background moves),
+            // unlike the user's own movement in the center.
+            let shake = false;
+            const prev = prevGrayRef.current;
+            if (prev) {
+              // Signed mean first: auto-exposure shifts every pixel the same
+              // way and must not read as shake. Only deviation from that
+              // global shift counts, and only when sustained.
+              let signedSum = 0;
+              let count = 0;
+              for (let y = 0; y < 36; y++) {
+                for (let x = 0; x < 48; x++) {
+                  if (x > 9 && x < 38 && y > 7 && y < 28) continue;
+                  const idx = y * 48 + x;
+                  signedSum += (gray[idx] ?? 0) - (prev[idx] ?? 0);
+                  count++;
+                }
+              }
+              const meanShift = count > 0 ? signedSum / count : 0;
+              let devSum = 0;
+              for (let y = 0; y < 36; y++) {
+                for (let x = 0; x < 48; x++) {
+                  if (x > 9 && x < 38 && y > 7 && y < 28) continue;
+                  const idx = y * 48 + x;
+                  devSum += Math.abs((gray[idx] ?? 0) - (prev[idx] ?? 0) - meanShift);
+                }
+              }
+              const dev = count > 0 ? devSum / count : 0;
+              shakeStreakRef.current = dev > 30 ? shakeStreakRef.current + 1 : 0;
+              shake = shakeStreakRef.current >= 3;
+            }
+            prevGrayRef.current = gray;
+            let tilt = false;
+            if (pts && exercise.id !== "pushup" && exercise.id !== "plank") {
+              const shL = pts[LM.shoulderL];
+              const shR = pts[LM.shoulderR];
+              if (shL && shR) {
+                const ang =
+                  (Math.atan2(Math.abs(shR.y - shL.y), Math.abs(shR.x - shL.x)) * 180) / Math.PI;
+                tilt = ang > 16;
+              }
+            }
+            const dark = avgLum < 52;
+            const bright = avgLum > 228;
+            const hint = shake
+              ? "الكاميرا عم تهتز! ثبّت الجوال على كرسي أو طاولة وما تلمسه"
+              : dark
+                ? "الإضاءة مش منيحة! شغّل ضو الغرفة أو قرّب من شباك عشان أكمل معك"
+                : bright
+                  ? "الإضاءة قوية زيادة وعم تعمي الكاميرا! ابعد عن الضو المباشر"
+                  : tilt
+                    ? "الجوال مايل! عدّله وخليه مستقيم قدامك"
+                    : null;
+            envStateRef.current = {
+              hint,
+              lightOk: !dark && !bright,
+              steadyOk: !shake,
+            };
+            if (hint && !mutedRef.current) {
+              const lastSaid = envSpokenRef.current.get(hint) ?? 0;
+              if (now - lastSaid > 12000) {
+                envSpokenRef.current.set(hint, now);
+                speak(hint);
+              }
+            }
+          }
+        } catch {
+          /* environment check is best-effort */
+        }
+      }
+
+      const ghost = ghostPoseAt(exercise.id, eng.cycle);
+      if (ghostAlphaRef.current > 0.02) {
+        drawSkeleton(ctx, inRect(ghost), W, H, {
+          color: "#22d3ee",
+          alpha: ghostAlphaRef.current,
+          lineWidth: Math.max(5, W / 85),
+          glow: graphics !== "smooth",
+          jointColor: "#a5f3fc",
+        });
+      }
+
+      let expectedSide: Hud["expectedSide"] = null;
+      if (exercise.kind === "steps" && (running || teachingRef.current)) {
+        const stepFrac = (eng.cycle * 2) % 1;
+        const expected: "right" | "left" = Math.floor(eng.cycle * 2) % 2 === 0 ? "right" : "left";
+        // Beat pulse ring from the floor center
+        const pulseR = (0.15 + stepFrac * 0.55) * Math.min(W, H);
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(W / 2, H * 0.94, pulseR, pulseR * 0.22, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(34, 211, 238, ${0.35 * (1 - stepFrac)})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        // Footprints: expected side glows and grows toward the beat
+        for (const side of ["left", "right"] as const) {
+          const fx = side === "right" ? W * 0.64 : W * 0.36;
+          const fy = H * 0.94;
+          const active = side === expected;
+          const scale = active ? 1 + 0.35 * Math.sin(stepFrac * Math.PI) : 0.85;
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, W * 0.055 * scale, H * 0.028 * scale, side === "right" ? -0.25 : 0.25, 0, Math.PI * 2);
+          ctx.fillStyle = active
+            ? `rgba(52, 211, 153, ${0.35 + 0.4 * Math.sin(stepFrac * Math.PI)})`
+            : "rgba(125, 147, 173, 0.18)";
+          ctx.fill();
+          ctx.strokeStyle = active ? "rgba(167, 243, 208, 0.9)" : "rgba(125, 147, 173, 0.4)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        // Impact ring where the last correct stomp landed
+        const sinceImpact = eng.cycle - eng.lastImpactCycle;
+        if (sinceImpact >= 0 && sinceImpact < 0.35 && eng.lastImpactSide) {
+          const fx = eng.lastImpactSide === "right" ? W * 0.64 : W * 0.36;
+          const r = (0.04 + sinceImpact * 0.5) * Math.min(W, H);
+          ctx.beginPath();
+          ctx.ellipse(fx, H * 0.94, r, r * 0.25, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(52, 211, 153, ${0.8 * (1 - sinceImpact / 0.35)})`;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (pts && running) {
+        // --- motion gate: no counting, no correction without real movement ---
+        activityRef.current.push(sampleActivity(pts, now));
+        activityRef.current = activityRef.current.slice(-60);
+        if (now - lastActivityCheckRef.current > 400) {
+          lastActivityCheckRef.current = now;
+          detectedRef.current = classifyActivity(activityRef.current);
+          const sm = activityRef.current;
+          const rng = (f: (x: ActivitySample) => number) =>
+            sm.length ? Math.max(...sm.map(f)) - Math.min(...sm.map(f)) : 0;
+          if (
+            rng((x) => x.knee) > 20 ||
+            rng((x) => x.elbow) > 20 ||
+            rng((x) => x.hipY) > 0.028 ||
+            rng((x) => x.ankleDiff) > 0.055
+          ) {
+            hasMovedRef.current = true;
+          }
+        }
+        const detected = detectedRef.current;
+        const expected = expectedActivity(exercise.id);
+        const isWrong =
+          detected !== expected && detected !== "other" && detected !== "still";
+        if (isWrong) {
+          if (wrongSinceRef.current === 0) wrongSinceRef.current = now;
+        } else {
+          wrongSinceRef.current = 0;
+        }
+        const wrongConfirmed =
+          isWrong && wrongSinceRef.current > 0 && now - wrongSinceRef.current > 1200;
+        // Positive confirmation only: counting/correction run solely when the
+        // detected activity matches the required exercise. Still, unknown,
+        // noise, or a different exercise all keep the gate closed.
+        const confirmed = detected === expected;
+        const gateClosed = !confirmed;
+
+        if (gateClosed) {
+          // Waiting / wrong-exercise state: freeze counting and corrections.
+          if (!wrongConfirmed && eng.elapsed > 1.2 && now - lastWaitMsgRef.current > 7000) {
+            lastWaitMsgRef.current = now;
+            const msg = hasMovedRef.current
+              ? `وقفت! أنا شايفك، كمّل ${exercise.name} مثل الشبح`
+              : `أنا شايفك، ابدأ الحركة: ${exercise.name} مثل الشبح`;
+            sayFeedback(msg, "info", false);
+            if (!mutedRef.current) speak(msg, false);
+          }
+          if (wrongConfirmed && now - lastWrongWarnRef.current > 9000) {
+            lastWrongWarnRef.current = now;
+            const msg = `اللي بتعمله غلط، هاد ${ACTIVITY_NAMES[detected]}! اعمل التمرين المطلوب على الشاشة: ${exercise.name} مثل الشبح`;
+            sayFeedback(msg, "bad", false);
+            if (!mutedRef.current) speak(msg, true);
+            eng.errorCounts.set(
+              `عمل تمرين غلط بدل ${exercise.name}`,
+              (eng.errorCounts.get(`عمل تمرين غلط بدل ${exercise.name}`) ?? 0) + 1,
+            );
+          }
+          drawSkeleton(ctx, inRect(pts), W, H, {
+            color: wrongConfirmed ? "#f87171" : "#fbbf24",
+            alpha: 0.95,
+            lineWidth: Math.max(4, W / 110),
+            jointColor: "#ffffff",
+          });
+        } else {
+          const form = evaluate(exercise, pts, eng, dt, {
+            noteError,
+            sayFeedback,
+            target,
+            onTargetReached: () => finishRef.current(),
+          });
+          expectedSide = form.expectedSide;
+          drawSkeleton(ctx, inRect(pts), W, H, {
+            color: form.ok ? "#34d399" : "#f87171",
+            alpha: 0.95,
+            lineWidth: Math.max(4, W / 110),
+            jointColor: "#ffffff",
+          });
+        }
+      } else if (pts) {
+        drawSkeleton(ctx, inRect(pts), W, H, {
+          color: "#34d399",
+          alpha: 0.9,
+          lineWidth: Math.max(4, W / 110),
+          jointColor: "#ffffff",
+        });
+      }
+
+      hudTimer += dt;
+      if (hudTimer > 0.15) {
+        hudTimer = 0;
+        const reps =
+          exercise.kind === "hold"
+            ? Math.floor(eng.goodTime)
+            : exercise.kind === "steps"
+              ? eng.beatsGood
+              : eng.reps;
+        setHud((h) => ({
+          ...h,
+          reps,
+          score: Math.round(Math.max(0, Math.min(100, liveScore))),
+          ghostPct: Math.round(ghostAlphaRef.current * 100),
+          bodySeen: mode === "demo" ? true : pts != null,
+          expectedSide,
+          framing,
+          envHint: envStateRef.current.hint,
+          streak: eng.streak,
+          detected: `${detectedRef.current} · عينات ${activityRef.current.length} · دورة ${engineRef.current.cycle.toFixed(2)}`,
+          lightOk: envStateRef.current.lightOk,
+          steadyOk: envStateRef.current.steadyOk,
+        }));
+      }
+    };
+    // Interval-driven (not rAF) so the coach keeps time even when the
+    // webview throttles animation frames.
+    const timer = setInterval(frame, 33);
+    frame();
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercise, mode, target, camState]);
+
+  // ---- mic commands ----------------------------------------------------------
+  const recognitionRef = useRef<RecognitionLike | null>(null);
+  const toggleMic = useCallback(() => {
+    if (micOn) {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      setMicOn(false);
+      return;
+    }
+    const Ctor = getRecognitionCtor();
+    if (!Ctor) {
+      setHud((h) => ({
+        ...h,
+        feedback: "المايك الصوتي مش مدعوم بهالمتصفح، استخدم الأزرار",
+        feedbackKind: "info",
+      }));
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = "ar-SA";
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (e) => {
+      const lastResult = e.results[e.results.length - 1];
+      const transcript = lastResult?.[0]?.transcript ?? "";
+      const eng = engineRef.current;
+      if (/خلصت|إنهاء|انهاء|خلاص/.test(transcript)) finishRef.current();
+      else if (/أعد|عيد|من الأول|من الاول/.test(transcript)) restart();
+      else if (/أبطأ|ابطأ|بطيء|على مهلك/.test(transcript)) {
+        eng.tempoFactor = Math.min(2, eng.tempoFactor * 1.3);
+        setHud((h) => ({ ...h, feedback: "أبطأ، على مهلك", feedbackKind: "info" }));
+      } else if (/أسرع|اسرع/.test(transcript)) {
+        eng.tempoFactor = Math.max(0.5, eng.tempoFactor / 1.3);
+        setHud((h) => ({ ...h, feedback: "أسرع! يلا", feedbackKind: "info" }));
+      } else if (/استراحة|وقف/.test(transcript)) {
+        pausedRef.current = true;
+        setPaused(true);
+      } else if (/كمل|كمّل|تابع|يلا/.test(transcript)) {
+        pausedRef.current = false;
+        setPaused(false);
+      }
+    };
+    rec.onend = () => {
+      if (recognitionRef.current === rec) {
+        try {
+          rec.start();
+        } catch {
+          setMicOn(false);
+          recognitionRef.current = null;
+        }
+      }
+    };
+    rec.onerror = () => undefined;
+    try {
+      rec.start();
+      recognitionRef.current = rec;
+      setMicOn(true);
+      setHud((h) => ({
+        ...h,
+        feedback: "المايك مفتوح: قول أعد، أبطأ، أسرع، وقف، خلصت",
+        feedbackKind: "info",
+      }));
+    } catch {
+      setHud((h) => ({ ...h, feedback: "ما قدرنا نفتح المايك", feedbackKind: "info" }));
+    }
+  }, [micOn, restart]);
+
+  useEffect(
+    () => () => {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
+
+  const togglePause = () => {
+    pausedRef.current = !pausedRef.current;
+    setPaused(pausedRef.current);
+  };
+  const toggleMute = () => {
+    mutedRef.current = !mutedRef.current;
+    setMuted(mutedRef.current);
+    if (mutedRef.current) stopSpeaking();
+  };
+  const changeTempo = (factor: number) => {
+    const eng = engineRef.current;
+    eng.tempoFactor = Math.max(0.5, Math.min(2, eng.tempoFactor * factor));
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 pb-8">
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button type="button" onClick={onExit} className="text-sm font-bold text-[var(--accent)]">
+          › خروج
+        </button>
+        <p className="font-black">
+          {exercise.name}
+          <span className="ms-2 rounded-full bg-[var(--surface2)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
+            {mode === "demo" ? "وضع تجريبي" : mode === "test" ? "اختبار بدون شبح" : "كاميرا مباشرة"}
+          </span>
+        </p>
+        <p className="text-sm font-bold text-[var(--dim)]">
+          الهدف {target} {exercise.unit}
+        </p>
+      </div>
+
+      <div className="stage-glow relative mt-3 aspect-[9/14] max-h-[72vh] w-full overflow-hidden rounded-[var(--radius)] border border-[var(--border)] sm:aspect-[4/3]">
+        {mode !== "demo" && (
+          <video
+            ref={videoRef}
+            playsInline
+            muted
+            aria-label="صورة الكاميرا"
+            className="absolute inset-0 h-full w-full -scale-x-100 object-contain opacity-85"
+          />
+        )}
+        {mode === "demo" && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 70% 45% at 50% 88%, rgba(34,211,238,0.22), transparent 70%), linear-gradient(#070d1a, #05070d)",
+            }}
+          />
+        )}
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label="الشبح وهيكل جسمك" />
+
+        {/* HUD */}
+        <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3">
+          <div className="rounded-2xl bg-black/55 px-4 py-2 text-center backdrop-blur-sm">
+            <p className="text-4xl font-black leading-none">{hud.reps}</p>
+            <p className="mt-1 text-[11px] font-bold text-[var(--dim)]">
+              من {target} {exercise.unit}
+            </p>
+          </div>
+          <div className="rounded-2xl bg-black/55 px-4 py-2 text-center backdrop-blur-sm">
+            <p
+              className="text-4xl font-black leading-none"
+              style={{ color: hud.score >= 80 ? "var(--good)" : hud.score >= 55 ? "var(--warn)" : "var(--bad)" }}
+            >
+              {hud.score}٪
+            </p>
+            <p className="mt-1 text-[11px] font-bold text-[var(--dim)]">إتقانك</p>
+          </div>
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-3 top-[5.5rem] h-2 overflow-hidden rounded-full bg-black/50"
+        >
+          <div
+            className="progress-shimmer h-full rounded-full transition-all duration-300"
+            style={{ width: `${Math.min(100, (hud.reps / Math.max(1, target)) * 100)}%` }}
+          />
+        </div>
+
+        {teaching && (
+          <div className="absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[94%] rounded-2xl bg-black/75 px-5 py-4 text-center backdrop-blur-sm">
+            <p className="text-xs font-black tracking-wide text-[var(--accent)]">
+              الشبح بيشرحلك ببطء · خطوة {Math.min(teachStep + 1, teachLines.length)} من {teachLines.length}
+            </p>
+            <p key={teachStep} className="feedback-pop mt-1 text-lg font-black leading-snug">
+              {teachLines[Math.min(teachStep, teachLines.length - 1)]}
+            </p>
+            <div className="mt-2 flex justify-center gap-1.5" aria-hidden="true">
+              {teachLines.map((_, i) => (
+                <span
+                  key={i}
+                  className="h-1.5 w-5 rounded-full"
+                  style={{
+                    background: i <= teachStep ? "var(--accent)" : "rgba(125,147,173,0.35)",
+                  }}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                teachingRef.current = false;
+                taughtRef.current = true;
+                setTeaching(false);
+                engineRef.current.cycle = 0;
+                engineRef.current.lastStepIndex = -1;
+                startedRef.current = true;
+                setStarted(true);
+                if (!mutedRef.current) speak("يلا، بسرعة طبيعية", true);
+              }}
+              className="btn-primary mt-3 rounded-full px-5 py-2.5 font-black text-[var(--on-accent)]"
+            >
+              فهمت، يلا نبدأ بسرعة طبيعية
+            </button>
+          </div>
+        )}
+
+        {mode !== "demo" && !started && !teaching && camState === "ready" && (
+          <div className="absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-2xl bg-black/70 px-4 py-3 text-center backdrop-blur-sm">
+            {countdown != null ? (
+              <>
+                <p key={countdown} className="count-pop text-5xl font-black text-[var(--accent)]">
+                  {countdown}
+                </p>
+                <p className="mt-1 text-sm font-bold">مكانك ممتاز… استعد</p>
+              </>
+            ) : (
+              <>
+                <p className="font-bold">
+                  {hud.envHint ?? hud.framing ?? "وقف قدام الكاميرا وخلي جسمك كله يبين"}
+                </p>
+                <ul className="mx-auto mt-2 w-fit space-y-1 text-start text-sm">
+                  {[
+                    [hud.lightOk, "الإضاءة منيحة", "الإضاءة مش منيحة — شغّل ضو أو قرّب من شباك"],
+                    [hud.steadyOk, "الجوال ثابت", "الكاميرا عم تهتز — ثبّت الجوال وما تلمسه"],
+                    [hud.bodySeen, "جسمك مبين", "مش شايف جسمك — وقف قدام الكاميرا"],
+                    [hud.bodySeen && !hud.framing, "مكانك مزبوط", "عدّل مكانك لحد ما يبين جسمك كله"],
+                  ].map(([ok, good, bad]) => (
+                    <li
+                      key={good as string}
+                      className={
+                        ok === null
+                          ? "text-[var(--dim)]"
+                          : ok
+                            ? "text-[var(--good)]"
+                            : "text-[var(--warn)]"
+                      }
+                    >
+                      {ok === null ? "… عم بفحص" : ok ? `✓ ${good as string}` : `⚠ ${bad as string}`}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-[var(--dim)]">
+                  بس تزبط كلها بيبدأ العد لحاله. الجوال مش لازم يكون بعيد كتير.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCountdown(null);
+                    if (!taughtRef.current) {
+                      teachingRef.current = true;
+                      setTeaching(true);
+                      engineRef.current.cycle = 0;
+                      teachTRef.current = 0;
+                      teachStepRef.current = -1;
+                    } else {
+                      startedRef.current = true;
+                      setStarted(true);
+                    }
+                  }}
+                  className="mt-2 rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-black text-[var(--on-accent)]"
+                >
+                  ابدأ هسا بدون انتظار
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {mode !== "demo" && started && (hud.envHint || hud.framing) && (
+          <div
+            className="absolute inset-x-0 bottom-14 mx-auto w-fit max-w-[92%] rounded-2xl px-4 py-2 text-center text-sm font-bold backdrop-blur-sm"
+            style={{
+              background: hud.envHint ? "rgba(120, 53, 15, 0.75)" : "rgba(0,0,0,0.65)",
+              color: hud.envHint ? "#fde68a" : "var(--text)",
+            }}
+          >
+            {hud.envHint ?? hud.framing}
+          </div>
+        )}
+
+        {mode !== "test" && (
+          <div className="absolute bottom-3 start-3 rounded-full bg-black/55 px-3 py-1.5 text-xs font-bold backdrop-blur-sm">
+            <span className="flex items-center gap-2">
+              <span>
+                حضور الشبح {hud.ghostPct}٪ ·{" "}
+                {hud.ghostPct > 70
+                  ? "ظاهر بقوة، قلّده"
+                  : hud.ghostPct > 40
+                    ? "عم يخفّ، إنت عم تتقن"
+                    : hud.ghostPct > 15
+                      ? "قرب يختفي، كمّل هيك"
+                      : "اختفى تقريبًا، إنت لحالك هسا"}
+              </span>
+              <span className="h-2 w-24 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+                <span
+                  className="block h-full rounded-full bg-cyan-300 transition-all duration-500"
+                  style={{ width: `${hud.ghostPct}%` }}
+                />
+              </span>
+            </span>
+          </div>
+        )}
+        {exercise.kind === "steps" && hud.streak >= 4 && (
+          <div className="absolute bottom-3 end-3 rounded-full bg-black/60 px-3 py-1.5 text-sm font-black text-[var(--warn)] backdrop-blur-sm">
+            🔥 سلسلة {hud.streak}
+          </div>
+        )}
+        {hud.expectedSide && !(exercise.kind === "steps" && hud.streak >= 4) && (
+          <div
+            aria-hidden="true"
+            className="absolute bottom-3 end-3 rounded-full bg-black/55 px-3 py-1.5 text-sm font-black text-[var(--accent)] backdrop-blur-sm"
+          >
+            {hud.expectedSide === "right" ? "الخطوة هاي الجهة ◀" : "▶ الخطوة هاي الجهة"}
+          </div>
+        )}
+
+        {camState === "loading" && (
+          <div className="absolute inset-0 grid place-items-center bg-black/70 p-6 text-center">
+            <div>
+              <p className="ghost-pulse text-xl font-black text-[var(--accent)]">عم بشغّل الكاميرا والمدرب…</p>
+              <p className="mt-2 text-sm text-[var(--dim)]">
+                أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
+              </p>
+            </div>
+          </div>
+        )}
+        {camState === "error" && (
+          <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center">
+            <div>
+              <p className="text-lg font-black text-[var(--bad)]">الكاميرا ما اشتغلت</p>
+              <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{camError}</p>
+              <button
+                type="button"
+                onClick={onExit}
+                className="mt-4 rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]"
+              >
+                ارجع وجرّب الوضع التجريبي
+              </button>
+            </div>
+          </div>
+        )}
+        {camState === "ready" && started && !hud.bodySeen && !paused && (
+          <div className="absolute inset-x-0 bottom-14 mx-auto w-fit rounded-full bg-black/65 px-4 py-2 text-sm font-bold backdrop-blur-sm">
+            مش شايف جسمك… ابعد شوي وخلي جسمك كله يبين
+          </div>
+        )}
+        {paused && (
+          <div className="absolute inset-0 grid place-items-center bg-black/60">
+            <p className="text-3xl font-black">استراحة</p>
+          </div>
+        )}
+      </div>
+
+      <p
+        role="status"
+        key={hud.feedback}
+        className="feedback-pop feedback-banner mt-3 rounded-[var(--radius)] px-4 py-4 text-center text-lg font-black"
+        style={{
+          borderColor:
+            hud.feedbackKind === "bad" ? "var(--bad)" : hud.feedbackKind === "good" ? "var(--good)" : "var(--border)",
+          color:
+            hud.feedbackKind === "bad" ? "var(--bad)" : hud.feedbackKind === "good" ? "var(--good)" : "var(--text)",
+          background: "var(--surface)",
+        }}
+      >
+        {hud.feedback}
+      </p>
+
+      {mode === "demo" && (
+        <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <input
+            type="checkbox"
+            checked={demoErrors}
+            onChange={(e) => {
+              setDemoErrors(e.target.checked);
+              demoErrorsRef.current = e.target.checked;
+            }}
+            className="h-6 w-6 accent-[#22d3ee]"
+            aria-label="أخطاء تجريبية بالجسم الافتراضي"
+          />
+          <span className="text-sm">
+            <span className="font-bold">الجسم الافتراضي يغلط أحيانًا</span>
+            <span className="block text-[var(--dim)]">عشان تشوف المدرب وهو بيصحح. طفّيها وشوف الإتقان الكامل والشبح وهو بيختفي.</span>
+          </span>
+        </label>
+      )}
+
+      {mode === "demo" && (
+        <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <input
+            type="checkbox"
+            checked={demoWrong}
+            onChange={(e) => {
+              setDemoWrong(e.target.checked);
+              demoWrongRef.current = e.target.checked;
+            }}
+            className="h-6 w-6 accent-[#f87171]"
+            aria-label="الجسم الافتراضي يعمل تمرين غلط"
+          />
+          <span className="text-sm">
+            <span className="font-bold">الجسم الافتراضي يعمل تمرين غلط</span>
+            <span className="block text-[var(--dim)]">عشان تشوف المدرب وهو بيكتشف الغلط وبيقلك اعمل التمرين المطلوب.</span>
+          </span>
+        </label>
+      )}
+
+      <div className="mt-4 grid grid-cols-4 gap-2">
+        <button
+          type="button"
+          onClick={togglePause}
+          aria-label={paused ? "كمّل التدريب" : "استراحة"}
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+        >
+          {paused ? "▶ كمّل" : "⏸ وقف"}
+        </button>
+        <button
+          type="button"
+          onClick={() => changeTempo(1.3)}
+          aria-label="أبطأ"
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+        >
+          أبطأ
+        </button>
+        <button
+          type="button"
+          onClick={() => changeTempo(1 / 1.3)}
+          aria-label="أسرع"
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+        >
+          أسرع
+        </button>
+        <button
+          type="button"
+          onClick={restart}
+          aria-label="أعد من الأول"
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+        >
+          أعد
+        </button>
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-label={muted ? "شغّل صوت المدرب" : "سكّت صوت المدرب"}
+          aria-pressed={muted}
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+        >
+          {muted ? "🔇 صامت" : "🔊 الصوت"}
+        </button>
+        <button
+          type="button"
+          onClick={toggleMic}
+          aria-label={micOn ? "سكّر المايك" : "افتح المايك للأوامر الصوتية"}
+          aria-pressed={micOn}
+          className={`rounded-[var(--radius)] border py-3 font-bold ${
+            micOn
+              ? "border-[var(--accent)] bg-[var(--surface2)] text-[var(--accent)]"
+              : "border-[var(--border)] bg-[var(--surface)]"
+          }`}
+        >
+          {micOn ? "🎙 المايك مفتوح" : "🎙 المايك"}
+        </button>
+        <button
+          type="button"
+          onClick={() => finishRef.current()}
+          aria-label="إنهاء الجلسة وعرض النتيجة"
+          className="btn-primary col-span-2 rounded-[var(--radius)] py-3 font-black text-[var(--on-accent)]"
+        >
+          خلصت · شوف نتيجتي
+        </button>
+      </div>
+      <p className="mt-3 text-center text-xs text-[var(--dim)]">
+        بالمايك قول: «أعد» · «أبطأ» · «أسرع» · «وقف» · «كمّل» · «خلصت»
+      </p>
+    </main>
+  );
+}
+
+// ------------------------------------------------------- activity classifier
+// The coach recognizes what the learner is actually doing and calls out
+// when it is not the exercise on screen.
+
+type Activity = "squat" | "pushup" | "plank" | "lunge" | "dabke" | "still" | "other";
+
+const ACTIVITY_NAMES: Record<Activity, string> = {
+  squat: "سكوات",
+  pushup: "ضغط",
+  plank: "بلانك",
+  lunge: "لانج",
+  dabke: "دبكة",
+  still: "واقف بدون حركة",
+  other: "حركة ثانية",
+};
+
+interface ActivitySample {
+  t: number;
+  knee: number;
+  kneeAsym: number;
+  elbow: number;
+  hipY: number;
+  ankleDiff: number;
+  horizontal: boolean;
+}
+
+function sampleActivity(pts: Pt[], t: number): ActivitySample {
+  const p = (i: number): Pt => pts[i] ?? { x: 0.5, y: 0.5 };
+  const kneeL = angleDeg(p(LM.hipL), p(LM.kneeL), p(LM.ankleL));
+  const kneeR = angleDeg(p(LM.hipR), p(LM.kneeR), p(LM.ankleR));
+  const elbow =
+    (angleDeg(p(LM.shoulderL), p(LM.elbowL), p(LM.wristL)) +
+      angleDeg(p(LM.shoulderR), p(LM.elbowR), p(LM.wristR))) / 2;
+  const shMid = mid(p(LM.shoulderL), p(LM.shoulderR));
+  const hipMid = mid(p(LM.hipL), p(LM.hipR));
+  return {
+    t,
+    knee: (kneeL + kneeR) / 2,
+    kneeAsym: Math.abs(kneeL - kneeR),
+    elbow,
+    hipY: hipMid.y,
+    ankleDiff: p(LM.ankleL).y - p(LM.ankleR).y,
+    horizontal: Math.abs(shMid.x - hipMid.x) > Math.abs(shMid.y - hipMid.y) * 1.15,
+  };
+}
+
+function classifyActivity(samples: ActivitySample[]): Activity {
+  if (samples.length < 4) return "other";
+  const range = (f: (s: ActivitySample) => number) => {
+    const vals = samples.map(f);
+    return Math.max(...vals) - Math.min(...vals);
+  };
+  const kneeRange = range((s) => s.knee);
+  const elbowRange = range((s) => s.elbow);
+  const hipRange = range((s) => s.hipY);
+  const ankleRange = range((s) => s.ankleDiff);
+  const asymAvg = samples.reduce((a, s) => a + s.kneeAsym, 0) / samples.length;
+  const horizontalShare = samples.filter((s) => s.horizontal).length / samples.length;
+  let signChanges = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1]?.ankleDiff ?? 0;
+    const b = samples[i]?.ankleDiff ?? 0;
+    if (Math.abs(a) > 0.035 && Math.abs(b) > 0.035 && Math.sign(a) !== Math.sign(b)) {
+      signChanges++;
+    }
+  }
+  if (horizontalShare > 0.6) {
+    return elbowRange > 32 ? "pushup" : "plank";
+  }
+  if (signChanges >= 2 && ankleRange > 0.07 && kneeRange < 80) return "dabke";
+  if (kneeRange > 30 && hipRange > 0.03) {
+    return asymAvg > 26 ? "lunge" : "squat";
+  }
+  if (kneeRange < 14 && elbowRange < 14 && hipRange < 0.02 && ankleRange < 0.045) {
+    return "still";
+  }
+  return "other";
+}
+
+function expectedActivity(exerciseId: string): Activity {
+  if (exerciseId.startsWith("dabke")) return "dabke";
+  if (exerciseId === "pushup") return "pushup";
+  if (exerciseId === "plank") return "plank";
+  if (exerciseId === "lunge") return "lunge";
+  return "squat";
+}
+
+// ------------------------------------------------------------- form engine
+
+interface EvalHooks {
+  noteError: (msg: string) => void;
+  sayFeedback: (msg: string, kind: Hud["feedbackKind"], speakIt: boolean) => void;
+  target: number;
+  onTargetReached: () => void;
+}
+
+function evaluate(
+  exercise: Exercise,
+  pts: Pt[],
+  eng: EngineState,
+  dt: number,
+  hooks: EvalHooks,
+): { ok: boolean; expectedSide: Hud["expectedSide"] } {
+  const p = (i: number): Pt => pts[i] ?? { x: 0.5, y: 0.5 };
+  const shoulderMid = mid(p(LM.shoulderL), p(LM.shoulderR));
+  const hipMid = mid(p(LM.hipL), p(LM.hipR));
+  const ankleMid = mid(p(LM.ankleL), p(LM.ankleR));
+
+  // torso lean from vertical, degrees
+  const lean =
+    (Math.atan2(Math.abs(shoulderMid.x - hipMid.x), Math.max(0.01, hipMid.y - shoulderMid.y)) * 180) /
+    Math.PI;
+  // hip sag relative to shoulder-ankle line (side-view exercises)
+  const lineYatHip =
+    shoulderMid.y +
+    ((ankleMid.y - shoulderMid.y) * (hipMid.x - shoulderMid.x)) /
+      (Math.abs(ankleMid.x - shoulderMid.x) < 0.01 ? 0.01 : ankleMid.x - shoulderMid.x);
+  const sag = hipMid.y - lineYatHip;
+
+  let ok = true;
+  let expectedSide: Hud["expectedSide"] = null;
+
+  const countRep = (quality: number) => {
+    eng.reps += 1;
+    eng.qualitySum += Math.max(0, Math.min(100, quality));
+    eng.qualityCount += 1;
+    const enc = ENC[eng.reps % ENC.length] ?? "ممتاز!";
+    hooks.sayFeedback(`${enc} ${eng.reps}`, "good", true);
+    eng.repErrors.clear();
+    eng.minAngle = 999;
+    if (eng.reps >= hooks.target) hooks.onTargetReached();
+  };
+
+  if (exercise.id === "squat" || exercise.id === "lunge") {
+    const kneeL = angleDeg(p(LM.hipL), p(LM.kneeL), p(LM.ankleL));
+    const kneeR = angleDeg(p(LM.hipR), p(LM.kneeR), p(LM.ankleR));
+    const angle = exercise.id === "squat" ? (kneeL + kneeR) / 2 : Math.min(kneeL, kneeR);
+    eng.minAngle = Math.min(eng.minAngle, angle);
+    if (angle < 138) {
+      if (exercise.id === "squat") {
+        // Knees caving = knees inside the ankles toward the center line.
+        const cave =
+          p(LM.kneeL).x - p(LM.ankleL).x + (p(LM.ankleR).x - p(LM.kneeR).x);
+        if (angle < 140 && cave > 0.02) {
+          ok = false;
+          hooks.noteError("افتح ركبك لبرّا، لا تدخّلهم لجوا");
+        }
+        if (lean > 42) {
+          ok = false;
+          hooks.noteError("عدّل ظهرك، صدرك لفوق");
+        }
+      } else if (lean > 35) {
+        ok = false;
+        hooks.noteError("ظهرك مستقيم، لا تميل لقدام");
+      }
+    }
+    if (eng.phase === "up" && angle < 130) eng.phase = "down";
+    if (eng.phase === "down" && angle > 155) {
+      eng.phase = "up";
+      let quality = eng.minAngle <= 88 ? 100 : eng.minAngle <= 105 ? 85 : eng.minAngle <= 118 ? 68 : 45;
+      if (eng.minAngle > 112) hooks.noteError("انزل أكثر، النزول ناقص");
+      quality -= eng.repErrors.size * 14;
+      countRep(quality);
+    }
+  } else if (exercise.id === "pushup") {
+    const elbowL = angleDeg(p(LM.shoulderL), p(LM.elbowL), p(LM.wristL));
+    const elbowR = angleDeg(p(LM.shoulderR), p(LM.elbowR), p(LM.wristR));
+    const angle = (elbowL + elbowR) / 2;
+    eng.minAngle = Math.min(eng.minAngle, angle);
+    if (sag > 0.045) {
+      ok = false;
+      hooks.noteError("ارفع خصرك، جسمك خط واحد");
+    } else if (sag < -0.065) {
+      ok = false;
+      hooks.noteError("نزّل خصرك شوي، لا ترفعه زيادة");
+    }
+    if (eng.phase === "up" && angle < 105) eng.phase = "down";
+    if (eng.phase === "down" && angle > 148) {
+      eng.phase = "up";
+      let quality = eng.minAngle <= 82 ? 100 : eng.minAngle <= 98 ? 85 : eng.minAngle <= 112 ? 65 : 45;
+      if (eng.minAngle > 108) hooks.noteError("انزل أكثر بصدرك، النزول ناقص");
+      quality -= eng.repErrors.size * 14;
+      countRep(quality);
+    }
+  } else if (exercise.id === "plank") {
+    eng.totalTime += dt;
+    if (sag > 0.04) {
+      ok = false;
+      hooks.noteError("خصرك نازل! ارفعه وخلي جسمك خط واحد");
+    } else if (sag < -0.06) {
+      ok = false;
+      hooks.noteError("خصرك مرفوع زيادة، نزّله شوي");
+    } else {
+      eng.goodTime += dt;
+      if (Math.floor(eng.goodTime) % 10 === 0 && eng.goodTime > 1) {
+        hooks.sayFeedback(`ثابت! ${Math.floor(eng.goodTime)} ثانية`, "good", false);
+      }
+    }
+    if (eng.goodTime >= hooks.target) hooks.onTargetReached();
+  } else if (exercise.kind === "steps") {
+    // Real dabke 6-count: 1 cross left in front · 2 step right to the side ·
+    // 3 cross left in front again · 4 step right · 5 lift/kick left · 6 stomp.
+    const countIndex = Math.floor(eng.cycle * 6);
+    const count = ((countIndex % 6) + 6) % 6; // 0..5
+    const stepFrac = eng.cycle * 6 - countIndex;
+    expectedSide = count === 1 || count === 3 ? "right" : "left";
+    const ankleL = p(LM.ankleL);
+    const ankleR = p(LM.ankleR);
+    const bodyH = Math.max(0.25, ankleMid.y - shoulderMid.y);
+    const liftThreshold = Math.max(
+      0.032,
+      bodyH * (exercise.id === "dabke-basic" ? 0.075 : 0.12),
+    );
+    const kneeDiff = p(LM.kneeL).y - p(LM.kneeR).y;
+    const liftDiff =
+      Math.abs(ankleL.y - ankleR.y) >= Math.abs(kneeDiff) * 0.8
+        ? ankleL.y - ankleR.y
+        : kneeDiff * 1.25;
+    const leftLifted = liftDiff < -liftThreshold;
+    const rightLifted = liftDiff > liftThreshold;
+    const crossed = ankleL.x > ankleR.x - 0.01;
+    const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.16;
+    const countDone =
+      count === 0 || count === 2
+        ? crossed
+        : count === 1 || count === 3
+          ? stanceWide
+          : count === 4
+            ? leftLifted
+            : !leftLifted && ankleL.y > ankleR.y - liftThreshold; // stomp landed
+    const wrongFoot =
+      (count === 4 && rightLifted) || ((count === 0 || count === 2) && rightLifted);
+
+    if (countIndex !== eng.lastStepIndex) {
+      if (eng.lastStepIndex >= 0) {
+        eng.beatsTotal += 1;
+        let quality = 0;
+        if (eng.stepGood) {
+          const heightScore = Math.min(1, eng.stepBestLift / (liftThreshold * 2.2)) * 25;
+          const timingScore =
+            eng.stepFirstLiftFrac >= 0
+              ? Math.max(0, 25 - Math.abs(eng.stepFirstLiftFrac - 0.45) * 45)
+              : 12;
+          quality = 50 + heightScore + timingScore;
+          eng.beatsGood += 1;
+          eng.streak += 1;
+          eng.bestStreak = Math.max(eng.bestStreak, eng.streak);
+          eng.lastImpactCycle = eng.cycle;
+          eng.lastImpactSide = "left";
+          if (eng.streak > 0 && eng.streak % 12 === 0) {
+            eng.tempoFactor = Math.max(0.55, eng.tempoFactor * 0.92);
+            hooks.sayFeedback(`سلسلة ${eng.streak}! الإيقاع صار أسرع، ورجينا قوتك`, "good", true);
+          } else if (eng.beatsGood % 12 === 0) {
+            hooks.sayFeedback(
+              `${ENC[eng.beatsGood % ENC.length]} ${eng.beatsGood} خطوة صح`,
+              "good",
+              true,
+            );
+          }
+        } else {
+          eng.streak = 0;
+          const prevCount = ((eng.lastStepIndex % 6) + 6) % 6;
+          if (eng.stepWrongFoot) {
+            hooks.noteError("رجل غلط! الرجل الثانية، ركّز مع الشبح");
+          } else if (prevCount === 0 || prevCount === 2) {
+            hooks.noteError("قطّع رجلك الشمال قدام اليمين، مثل الشبح");
+          } else if (prevCount === 4) {
+            hooks.noteError(
+              exercise.id !== "dabke-basic"
+                ? "ارفع ركبتك أعلى وادقّ أقوى!"
+                : "ارفع ركبتك أعلى شوي",
+            );
+          } else if (prevCount === 5) {
+            hooks.noteError("ادقّ رجلك بالأرض بقوة، هاي الدقّة");
+          } else {
+            hooks.noteError("تأخرت! ارفع رجلك مع النبضة وادقّ بالأرض");
+          }
+        }
+        eng.stepQualitySum += quality;
+        if (eng.beatsGood >= hooks.target) hooks.onTargetReached();
+      }
+      eng.lastStepIndex = countIndex;
+      eng.stepGood = false;
+      eng.stepWrongFoot = false;
+      eng.stepBestLift = 0;
+      eng.stepFirstLiftFrac = -1;
+    }
+    if (countDone) {
+      if (!eng.stepGood) eng.stepFirstLiftFrac = stepFrac;
+      eng.stepGood = true;
+      eng.stepBestLift = Math.max(eng.stepBestLift, Math.abs(liftDiff));
+    } else if (wrongFoot) {
+      eng.stepWrongFoot = true;
+      ok = false;
+    }
+  }
+  return { ok, expectedSide };
+}
+
+// ------------------------------------------------------------------- result
+
+function Result({
+  result,
+  onHome,
+  onAgain,
+}: {
+  result: SessionResult;
+  onHome: () => void;
+  onAgain: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const verdict =
+    result.score >= 90
+      ? "إتقان وحش. الشبح ما عاد إله لزوم تقريبًا"
+      : result.score >= 75
+        ? "قريب جدًا من الإتقان. كم جلسة وبيختفي الشبح"
+        : result.score >= 55
+          ? "عم تتحسن. ركّز على أغلاطك تحت وكمّل"
+          : "البداية دايمًا صعبة. أبطأ الإيقاع وقلّد الشبح خطوة خطوة";
+  const shareText = `حمّلت مهارة بجسمي: ${result.exercise.name} — ${result.reps} ${result.exercise.unit} بإتقان ${result.score}٪${result.mode === "test" ? " وبدون الشبح" : ""}. الشبح بيعلّمك وبعدين بيختفي.`;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+      <div className="pt-10 text-center">
+        <GhostFigure exerciseId={result.exercise.id} size={120} />
+        <p className="mt-2 text-sm font-bold text-[var(--dim)]">
+          {result.exercise.name}
+          {result.mode === "demo" ? " · جلسة تجريبية" : result.mode === "test" ? " · اختبار بدون شبح" : ""}
+        </p>
+        <div className="relative mx-auto mt-2 h-44 w-44">
+          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+            <circle cx="50" cy="50" r="44" fill="none" stroke="var(--border)" strokeWidth="7" />
+            <circle
+              cx="50" cy="50" r="44" fill="none"
+              stroke={result.score >= 80 ? "var(--good)" : result.score >= 55 ? "var(--warn)" : "var(--bad)"}
+              strokeWidth="7" strokeLinecap="round"
+              strokeDasharray={`${(result.score / 100) * 276.5} 276.5`}
+            />
+          </svg>
+          <p
+            className="absolute inset-0 grid place-items-center text-5xl font-black"
+            style={{ color: result.score >= 80 ? "var(--good)" : result.score >= 55 ? "var(--warn)" : "var(--bad)" }}
+          >
+            {result.score}٪
+          </p>
+        </div>
+        <p className="mt-2 text-lg font-bold">{verdict}</p>
+      </div>
+
+      <div className="mt-8 grid grid-cols-3 gap-3 text-center">
+        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+          <p className="text-3xl font-black">{result.reps}</p>
+          <p className="mt-1 text-xs font-bold text-[var(--dim)]">{result.exercise.unit}</p>
+        </div>
+        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+          <p className="text-3xl font-black">{result.durationSec}</p>
+          <p className="mt-1 text-xs font-bold text-[var(--dim)]">ثانية جلسة</p>
+        </div>
+        <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4">
+          <p className="text-3xl font-black">
+            {result.prevBest != null ? `${result.prevBest}٪` : "—"}
+          </p>
+          <p className="mt-1 text-xs font-bold text-[var(--dim)]">أفضل إتقان قبل</p>
+        </div>
+      </div>
+
+      {result.prevBest != null && (
+        <p className="mt-4 text-center font-bold">
+          {result.score > result.prevBest ? (
+            <span className="text-[var(--good)]">
+              قبل {result.prevBest}٪ ← هسا {result.score}٪. تقدّمت {result.score - result.prevBest} نقطة
+            </span>
+          ) : result.score === result.prevBest ? (
+            <span className="text-[var(--dim)]">نفس أفضل نتيجة إلك. الجلسة الجاي بتكسرها</span>
+          ) : (
+            <span className="text-[var(--dim)]">
+              أفضل نتيجة إلك لسا {result.prevBest}٪. هاي الجلسة {result.score}٪، عادي، كمّل
+            </span>
+          )}
+        </p>
+      )}
+
+      <div className="glass-card mt-6 rounded-[var(--radius)] p-4">
+        <h2 className="font-bold">أكثر أغلاطك بهالجلسة</h2>
+        {result.errors.length === 0 ? (
+          <p className="mt-2 text-[var(--good)]">ما في أغلاط مسجلة. أداء نظيف.</p>
+        ) : (
+          <ul className="mt-2 space-y-1.5">
+            {result.errors.map((e) => (
+              <li key={e} className="flex gap-2 text-[var(--dim)]">
+                <span aria-hidden="true" className="text-[var(--bad)]">●</span>
+                {e}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-3 text-xs text-[var(--dim)]">نتيجتك انحفظت بسجلّك على الصفحة الرئيسية.</p>
+      </div>
+
+      <button
+        type="button"
+        onClick={copy}
+        className="mt-6 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3.5 font-bold"
+      >
+        {copied ? "اننسخت نتيجتك ✓ الصقها وين ما بدك" : "انسخ نتيجتي وشاركها"}
+      </button>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={onAgain}
+          className="btn-primary rounded-[var(--radius)] py-3.5 font-black text-[var(--on-accent)]"
+        >
+          جلسة ثانية
+        </button>
+        <button
+          type="button"
+          onClick={onHome}
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3.5 font-bold"
+        >
+          الرئيسية
+        </button>
+      </div>
+    </main>
+  );
+}

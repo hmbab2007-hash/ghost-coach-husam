@@ -1,0 +1,230 @@
+@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #05070d;
+  --surface: #0b1120;
+  --surface2: #101a30;
+  --text: #e8f4ff;
+  --dim: #7d93ad;
+  --border: #1c2a44;
+  --accent: #22d3ee;
+  --on-accent: #03222b;
+  --good: #34d399;
+  --bad: #f87171;
+  --warn: #fbbf24;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+body {
+  font-family: "Rubik", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+}
+
+@keyframes ghostPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.ghost-pulse { animation: ghostPulse 2.2s ease-in-out infinite; }
+
+@keyframes feedbackPop {
+  0% { transform: scale(0.92); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+.feedback-pop { animation: feedbackPop 0.25s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ghost-pulse, .feedback-pop { animation: none; }
+}
+
+/* ---- design upgrade ---- */
+.stage-glow {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(34, 211, 238, 0.16), transparent 65%),
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgba(52, 211, 153, 0.1), transparent 70%),
+    linear-gradient(180deg, #0a1224 0%, #05070d 100%);
+}
+.hero-glow {
+  background:
+    radial-gradient(ellipse 90% 60% at 85% -10%, rgba(34, 211, 238, 0.22), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 0% 110%, rgba(167, 139, 250, 0.14), transparent 65%);
+}
+.card-lift {
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.card-lift:active { transform: scale(0.985); }
+@media (hover: hover) {
+  .card-lift:hover { border-color: rgba(34, 211, 238, 0.55); transform: translateY(-2px); }
+}
+@keyframes countPop {
+  0% { transform: scale(1.6); opacity: 0; }
+  40% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.94); opacity: 0.9; }
+}
+.count-pop { animation: countPop 0.9s ease-out; }
+@keyframes shimmerBar {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.progress-shimmer {
+  background-image: linear-gradient(90deg, #22d3ee, #34d399, #22d3ee);
+  background-size: 200% 100%;
+  animation: shimmerBar 2.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .count-pop, .progress-shimmer { animation: none; }
+  .card-lift { transition: none; }
+}
+
+/* ---- glass + light design ---- */
+.glass-card {
+  background: linear-gradient(160deg, rgba(34, 211, 238, 0.09), rgba(16, 26, 48, 0.72) 45%, rgba(11, 17, 32, 0.9));
+  border: 1px solid rgba(103, 232, 249, 0.18);
+  box-shadow: inset 0 1px 0 rgba(207, 250, 254, 0.12), 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+.btn-primary {
+  background: linear-gradient(120deg, #22d3ee, #2dd4bf 55%, #34d399);
+  box-shadow: 0 8px 28px rgba(34, 211, 238, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.btn-primary:active { transform: scale(0.99); }
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.section-title::before {
+  content: "";
+  width: 5px;
+  height: 1.5rem;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #22d3ee, #34d399);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.7);
+}
+
+/* ---- hero stage redesign ---- */
+.hero-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(103, 232, 249, 0.25);
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(34, 211, 238, 0.35), transparent 62%),
+    radial-gradient(ellipse 75% 45% at 50% 108%, rgba(52, 211, 153, 0.28), transparent 70%),
+    linear-gradient(180deg, #0b1730 0%, #05070d 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(207, 250, 254, 0.18);
+}
+.hero-stage::after {
+  content: "";
+  position: absolute;
+  inset-inline: 12%;
+  bottom: 9%;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(34, 211, 238, 0.4), transparent 70%);
+  filter: blur(6px);
+  pointer-events: none;
+}
+.headline-gradient {
+  background: linear-gradient(100deg, #e8f4ff 20%, #67e8f9 55%, #34d399 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mastery-track {
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(125, 147, 173, 0.25);
+  overflow: hidden;
+}
+.mastery-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #22d3ee, #34d399);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+}
+
+/* ---- ambient polish ---- */
+body {
+  background:
+    radial-gradient(ellipse 80% 40% at 50% -5%, rgba(34, 211, 238, 0.13), transparent 65%),
+    radial-gradient(ellipse 60% 35% at 100% 60%, rgba(52, 211, 153, 0.07), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+.feedback-banner {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(100deg, rgba(34,211,238,.6), rgba(52,211,153,.6)) border-box;
+  box-shadow: 0 12px 34px rgba(0,0,0,.4);
+}
+
+/* ---- luxury glass gym + graphics levels ---- */
+.hero-stage::before {
+  content: "";
+  position: absolute;
+  inset-inline: -20%;
+  bottom: -6%;
+  height: 42%;
+  background:
+    repeating-linear-gradient(90deg, rgba(103,232,249,.14) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(0deg, rgba(103,232,249,.12) 0 1px, transparent 1px 26px);
+  transform: perspective(420px) rotateX(58deg);
+  transform-origin: bottom;
+  mask-image: linear-gradient(180deg, transparent, black 45%);
+  pointer-events: none;
+}
+.gym-sign {
+  letter-spacing: .14em;
+  text-shadow: 0 0 18px rgba(34,211,238,.85), 0 0 42px rgba(34,211,238,.45);
+}
+[data-graphics="smooth"] .glass-card { backdrop-filter: none; box-shadow: none; }
+[data-graphics="smooth"] .hero-stage::before,
+[data-graphics="smooth"] .hero-stage::after { display: none; }
+[data-graphics="smooth"] .ghost-pulse,
+[data-graphics="smooth"] .progress-shimmer { animation: none; }
+[data-graphics="strong"] .glass-card {
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(207,250,254,.22), 0 18px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(103,232,249,.08);
+}
+[data-graphics="strong"] .hero-stage {
+  box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 60px rgba(34,211,238,.18), inset 0 1px 0 rgba(207,250,254,.25);
+}
+.hero-stage > *:not(img) { position: relative; z-index: 10; }
+.hero-stage > img { z-index: 0; }
