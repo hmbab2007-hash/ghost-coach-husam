@@ -228,3 +228,130 @@ body {
 }
 .hero-stage > *:not(img) { position: relative; z-index: 10; }
 .hero-stage > img { z-index: 0; }
+
+/* ---- NIVALIA platform shell: liquid glass, depth, mobile navigation ---- */
+.platform-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 75% 34% at 88% -4%, rgba(34,211,238,.18), transparent 64%),
+    radial-gradient(ellipse 62% 30% at 4% 28%, rgba(167,139,250,.11), transparent 68%),
+    radial-gradient(ellipse 70% 34% at 50% 108%, rgba(52,211,153,.10), transparent 70%),
+    linear-gradient(180deg, #070d1d 0%, var(--bg) 42%, #04060c 100%);
+}
+.platform-topbar {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + .55rem);
+  z-index: 40;
+  width: min(calc(100% - 1.5rem), 48rem);
+  margin: .55rem auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .55rem .65rem .55rem .8rem;
+  border: 1px solid rgba(165,243,252,.20);
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(16,26,48,.82), rgba(5,7,13,.68));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(0,0,0,.38);
+  backdrop-filter: blur(16px) saturate(1.45);
+}
+.brand-lockup { display:flex; align-items:center; gap:.65rem; min-width:0; text-align:start; }
+.brand-orb {
+  display:grid; place-items:center; flex:none;
+  width:2.65rem; height:2.65rem; border-radius:50%;
+  color:#03222b; font-weight:900; font-size:1.25rem;
+  background:radial-gradient(circle at 32% 24%, #ecfeff, #67e8f9 38%, #22d3ee 62%, #34d399);
+  box-shadow:0 0 0 1px rgba(207,250,254,.55), 0 10px 28px rgba(34,211,238,.38), inset 0 -8px 16px rgba(3,34,43,.22);
+}
+.topbar-account {
+  display:flex; align-items:center; gap:.5rem; flex:none;
+  padding:.35rem .75rem .35rem .4rem; border-radius:999px;
+  border:1px solid rgba(165,243,252,.22); background:rgba(11,17,32,.72);
+  font-size:.82rem; font-weight:900;
+}
+.topbar-avatar {
+  display:grid; place-items:center; width:2rem; height:2rem; border-radius:50%;
+  color:var(--on-accent); background:linear-gradient(135deg,#67e8f9,#34d399);
+}
+.platform-bottom-nav {
+  position:fixed; z-index:50;
+  inset-inline:50%; transform:translateX(50%);
+  bottom:calc(env(safe-area-inset-bottom) + .65rem);
+  width:min(calc(100% - 1.25rem), 34rem);
+  display:grid; grid-template-columns:repeat(5,1fr); gap:.2rem;
+  padding:.42rem;
+  border:1px solid rgba(165,243,252,.22); border-radius:1.65rem;
+  background:linear-gradient(145deg, rgba(16,26,48,.88), rgba(5,7,13,.78));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16), 0 22px 54px rgba(0,0,0,.52);
+  backdrop-filter:blur(18px) saturate(1.5);
+}
+.bottom-nav-item {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.08rem;
+  min-height:3.45rem; padding:.35rem .1rem; border-radius:1.25rem;
+  color:var(--dim); font-size:.72rem; font-weight:900; line-height:1.1;
+  transition:transform .18s ease, background .18s ease, color .18s ease;
+}
+.bottom-nav-item:active { transform:scale(.96); }
+.bottom-nav-item.is-active {
+  color:var(--on-accent);
+  background:linear-gradient(135deg,#67e8f9,#2dd4bf 58%,#34d399);
+  box-shadow:0 10px 26px rgba(34,211,238,.34), inset 0 1px 0 rgba(255,255,255,.55);
+}
+.bottom-nav-icon { font-size:1.12rem; line-height:1; }
+.nav-lock { position:absolute; top:.28rem; inset-inline-end:.38rem; font-size:.58rem; opacity:.85; }
+.page-hero {
+  position:relative; overflow:hidden;
+  padding:1.6rem 1.35rem; border-radius:2rem;
+  border:1px solid rgba(165,243,252,.20);
+  background:
+    radial-gradient(ellipse 80% 90% at 92% -10%, rgba(34,211,238,.30), transparent 62%),
+    radial-gradient(ellipse 65% 80% at 0% 115%, rgba(52,211,153,.20), transparent 68%),
+    linear-gradient(150deg, rgba(16,26,48,.92), rgba(5,7,13,.88));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15), 0 24px 58px rgba(0,0,0,.42);
+}
+.page-hero::after {
+  content:""; position:absolute; width:11rem; height:11rem; border-radius:50%;
+  inset-inline-end:-4.5rem; top:-5rem;
+  border:1px solid rgba(103,232,249,.28);
+  box-shadow:0 0 0 22px rgba(34,211,238,.045), 0 0 0 48px rgba(34,211,238,.03);
+  pointer-events:none;
+}
+@keyframes pageEnter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+.page-enter { animation:pageEnter .38s cubic-bezier(.22,.8,.28,1) both; }
+.sport-card { position:relative; overflow:hidden; }
+.sport-card::before {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(115deg, transparent 30%, rgba(207,250,254,.09) 48%, transparent 64%);
+  transform:translateX(-65%); transition:transform .55s ease;
+}
+@media (hover:hover) { .sport-card:hover::before { transform:translateX(65%); } }
+.how-number {
+  display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:50%;
+  color:var(--on-accent); font-weight:900;
+  background:linear-gradient(135deg,#67e8f9,#34d399);
+  box-shadow:0 10px 24px rgba(34,211,238,.30), inset 0 1px 0 rgba(255,255,255,.55);
+}
+.support-input {
+  width:100%; border-radius:1rem; border:1px solid var(--border);
+  background:rgba(11,17,32,.86); padding:.85rem 1rem; color:var(--text); outline:none;
+}
+.support-input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(34,211,238,.16); }
+.faq-item summary { list-style:none; }
+.faq-item summary::-webkit-details-marker { display:none; }
+.faq-item summary::after { content:"＋"; float:left; color:var(--accent); }
+.faq-item[open] summary::after { content:"－"; }
+.footer-link {
+  padding:.55rem .9rem; border-radius:999px;
+  border:1px solid var(--border); background:rgba(11,17,32,.62); color:var(--text);
+}
+[data-graphics="smooth"] .platform-topbar,
+[data-graphics="smooth"] .platform-bottom-nav { backdrop-filter:none; }
+[data-graphics="smooth"] .page-enter,
+[data-graphics="smooth"] .sport-card::before { animation:none; transition:none; }
+[data-graphics="strong"] .platform-topbar,
+[data-graphics="strong"] .platform-bottom-nav { backdrop-filter:blur(24px) saturate(1.65); }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter { animation:none; }
+  .bottom-nav-item, .sport-card::before { transition:none; }
+}

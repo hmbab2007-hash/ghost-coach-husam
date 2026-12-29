@@ -368,8 +368,9 @@ interface SessionResult {
   prevBest: number | null;
 }
 
+type Page = "home" | "sports" | "how" | "sessions" | "account" | "support" | "faq";
 type Screen =
-  | { name: "home" }
+  | { name: "page"; page: Page }
   | { name: "auth" }
   | { name: "setup"; exercise: Exercise }
   | { name: "stage"; exercise: Exercise; mode: Mode; target: number; speed: number }
@@ -391,7 +392,7 @@ function autoGraphics(): GraphicsLevel {
 // ---------------------------------------------------------------------- app
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>({ name: "home" });
+  const [screen, setScreen] = useState<Screen>({ name: "page", page: "home" });
   const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
     try {
       const saved = localStorage.getItem("ghost-graphics");
@@ -406,15 +407,16 @@ export function App() {
     } catch { /* ignore */ }
   }, [graphics]);
 
-  // ---- full account gate -------------------------------------------------
-  // Nobody uses anything before an official account session that the
-  // SERVER verifies. While checking, only a checking screen shows —
-  // never the platform. No/invalid session: only the sign-in screen.
+  // ---- account gate for USE, open browsing -----------------------------
+  // Everyone sees the full homepage and informational sections. Actual
+  // use (exercise/camera/sessions/settings) requires a server-verified
+  // official account session; visitors are sent to register/login.
   const [user, setUser] = useState<AccountUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(() => {
     try { return localStorage.getItem("ghost-token"); } catch { return null; }
   });
   const [gateChecked, setGateChecked] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     if (!authToken) { setUser(null); setGateChecked(true); return; }
@@ -462,59 +464,109 @@ export function App() {
     setUser(u);
     setGateChecked(true);
     setAuthToken(token);
-    setScreen({ name: "home" });
+    setAuthNotice(null);
+    setScreen({ name: "page", page: "home" });
   };
   const signOut = () => {
     if (authToken) void api.logout({ token: authToken }).catch(() => undefined);
     setAuthToken(null);
     setUser(null);
     setGateChecked(true);
-    setScreen({ name: "home" });
+    setScreen({ name: "page", page: "home" });
     try { localStorage.removeItem("ghost-token"); } catch { /* ignore */ }
   };
 
-  if (!gateChecked) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-6 text-center text-[var(--text)]">
-        <div>
-          <p className="gym-sign mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
-            ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
-          </p>
-          <p className="mt-4 text-lg font-black">لحظة، عم نتحقق من حسابك…</p>
-        </div>
-      </div>
-    );
-  }
-  if (!signedIn) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-        <div aria-hidden className="h-[env(safe-area-inset-top)]" />
-        <Auth onSignIn={signIn} />
-      </div>
-    );
-  }
+  const requireAccount = (what = "استعمال المنصة") => {
+    setAuthNotice(`تقدر تتصفح نيفاليا وتتعرف عليها بدون حساب، بس ${what} بده حساب رسمي. اعمل حسابك أولًا أو سجّل دخولك، وبعدها كمّل عطول.`);
+    setScreen({ name: "auth" });
+    window.scrollTo({ top: 0 });
+  };
+  const goPage = (page: Page) => {
+    if ((page === "sessions" || page === "account") && !signedIn) {
+      requireAccount(page === "sessions" ? "فتح جلساتك وتقدمك" : "فتح حسابك وإعداداتك");
+      return;
+    }
+    setScreen({ name: "page", page });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const currentPage: Page | null = screen.name === "page" ? screen.page : null;
+  const navItems: Array<[Page, string, string]> = [
+    ["home", "الرئيسية", "⌂"],
+    ["sports", "الرياضات", "✦"],
+    ["how", "كيف تعمل", "◉"],
+    ["sessions", "جلساتي", "↗"],
+    ["account", "حسابي", "◎"],
+  ];
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="platform-shell min-h-screen text-[var(--text)]">
       <div aria-hidden className="h-[env(safe-area-inset-top)]" />
-      {screen.name === "home" && (
+      {screen.name !== "stage" && (
+        <header className="platform-topbar">
+          <button type="button" onClick={() => goPage("home")} className="brand-lockup" aria-label="نيفاليا، الصفحة الرئيسية">
+            <span className="brand-orb" aria-hidden="true">N</span>
+            <span className="text-start leading-tight">
+              <span className="block text-lg font-black tracking-wide">NIVALIA <span className="text-[var(--accent)]">نيفاليا</span></span>
+              <span className="block text-[11px] font-bold text-[var(--dim)]">حمّل مهارة بجسمك</span>
+            </span>
+          </button>
+          {signedIn ? (
+            <button type="button" onClick={() => goPage("account")} className="topbar-account" aria-label="حسابي">
+              <span className="topbar-avatar" aria-hidden="true">{user?.name?.trim().charAt(0) || "ن"}</span>
+              <span className="max-w-24 truncate">{user?.name}</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => requireAccount("بدء التدريب")} className="btn-primary rounded-full px-4 py-2.5 text-sm font-black text-[var(--on-accent)]" aria-label="إنشاء حساب أو تسجيل الدخول">
+              {!gateChecked && authToken ? "عم نتحقق…" : "سجّل / ادخل"}
+            </button>
+          )}
+        </header>
+      )}
+      {screen.name === "auth" && (
+        <Auth onSignIn={signIn} notice={authNotice} onBack={() => goPage("home")} />
+      )}
+      {screen.name === "page" && (
         <Home
+          page={screen.page}
           data={sessions.data}
           loading={sessions.isPending}
           graphics={graphics}
           onGraphics={changeGraphics}
           user={user}
+          signedIn={signedIn}
           authToken={authToken}
-          onAuth={() => setScreen({ name: "home" })}
+          onNavigate={goPage}
+          onRequireAccount={requireAccount}
           onSignOut={signOut}
-          onPick={(exercise) => setScreen({ name: "setup", exercise })}
+          onPick={(exercise) => {
+            if (!signedIn) requireAccount(`بدء تدريب ${exercise.name} وتشغيل الكاميرا`);
+            else setScreen({ name: "setup", exercise });
+          }}
         />
+      )}
+      {screen.name !== "stage" && (
+        <nav className="platform-bottom-nav" aria-label="أقسام منصة نيفاليا">
+          {navItems.map(([page, label, icon]) => (
+            <button
+              key={page}
+              type="button"
+              onClick={() => goPage(page)}
+              aria-current={currentPage === page ? "page" : undefined}
+              aria-label={label}
+              className={`bottom-nav-item ${currentPage === page ? "is-active" : ""}`}
+            >
+              <span aria-hidden="true" className="bottom-nav-icon">{icon}</span>
+              <span>{label}</span>
+              {(page === "sessions" || page === "account") && !signedIn && <span className="nav-lock" aria-hidden="true">🔒</span>}
+            </button>
+          ))}
+        </nav>
       )}
       {screen.name === "setup" && (
         <Setup
           exercise={screen.exercise}
           best={sessions.data?.bestByExercise[screen.exercise.id] ?? null}
-          onBack={() => setScreen({ name: "home" })}
+          onBack={() => goPage("sports")}
           onStart={(mode, target, speed) =>
             setScreen({ name: "stage", exercise: screen.exercise, mode, target, speed })
           }
@@ -530,7 +582,7 @@ export function App() {
           graphics={graphics}
           authToken={authToken}
           prevBest={sessions.data?.bestByExercise[screen.exercise.id] ?? null}
-          onExit={() => setScreen({ name: "home" })}
+          onExit={() => goPage("sports")}
           onDemo={() => setScreen({ name: "stage", exercise: screen.exercise, mode: "demo", target: screen.target, speed: screen.speed })}
           onFinish={(result) => setScreen({ name: "result", result })}
         />
@@ -538,7 +590,7 @@ export function App() {
       {screen.name === "result" && (
         <Result
           result={screen.result}
-          onHome={() => setScreen({ name: "home" })}
+          onHome={() => goPage("sessions")}
           onAgain={() => setScreen({ name: "setup", exercise: screen.result.exercise })}
         />
       )}
@@ -610,8 +662,12 @@ function totalMinutes(data: SessionsData | undefined): number {
 
 function Auth({
   onSignIn,
+  notice: gateNotice,
+  onBack,
 }: {
   onSignIn: (token: string, user: AccountUser) => void;
+  notice: string | null;
+  onBack: () => void;
 }) {
   const [tab, setTab] = useState<"register" | "login">("register");
   const [email, setEmail] = useState("");
@@ -725,7 +781,9 @@ function Auth({
   const inputCls =
     "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-base outline-none focus:border-[var(--accent)]";
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-16 pt-6">
+    <main className="mx-auto w-full max-w-xl px-4 pb-32 pt-4">
+      <button type="button" onClick={onBack} className="mb-3 rounded-full border border-[var(--border)] bg-black/30 px-4 py-2 text-sm font-black" aria-label="رجوع للصفحة الرئيسية">→ رجوع للرئيسية</button>
+      {gateNotice && <p role="alert" className="mb-4 rounded-3xl border border-amber-300/40 bg-amber-400/10 px-5 py-4 text-center text-sm font-black leading-relaxed text-amber-100">{gateNotice}</p>}
       <div className="hero-stage mt-2 px-5 py-8 text-center">
         <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
           ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
@@ -735,7 +793,7 @@ function Auth({
         </h1>
         <p className="relative z-10 mt-2 text-sm text-[var(--dim)]">
           أنا نيفاليا، مساعدتك ومدربتك هون. حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
-          المنصة بتشتغل بس بحساب رسمي مسجّل، سجّل عشان تدخل الصالة.
+          تقدر تتصفح المنصة بدون حساب، بس التدريب والكاميرا والجلسات والإعدادات بدها حساب رسمي مسجّل.
         </p>
       </div>
 
@@ -864,26 +922,35 @@ function GhostFigure({ exerciseId, size = 92 }: { exerciseId: string; size?: num
 }
 
 function Home({
+  page,
   data,
   loading,
   graphics,
   onGraphics,
   user,
+  signedIn,
   authToken,
-  onAuth,
+  onNavigate,
+  onRequireAccount,
   onSignOut,
   onPick,
 }: {
+  page: Page;
   data: SessionsData | undefined;
   loading: boolean;
   graphics: GraphicsLevel;
   onGraphics: (g: GraphicsLevel) => void;
   user: AccountUser | null;
+  signedIn: boolean;
   authToken: string | null;
-  onAuth: () => void;
+  onNavigate: (page: Page) => void;
+  onRequireAccount: (what?: string) => void;
   onSignOut: () => void;
   onPick: (e: Exercise) => void;
 }) {
+  const [supportName, setSupportName] = useState("");
+  const [supportTopic, setSupportTopic] = useState("مشكلة بالكاميرا أو الصوت");
+  const [supportMessage, setSupportMessage] = useState("");
   const queryClient = useQueryClient();
   const del = useMutation({
     mutationFn: (id: number) => api.deleteSession({ id, token: authToken }),
@@ -903,7 +970,7 @@ function Home({
               type="button"
               onClick={() => onPick(e)}
               aria-label={`ابدأ تدريب ${e.name}`}
-              className="card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start"
+              className="sport-card card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start"
             >
               <GhostFigure exerciseId={e.id} />
               <span className="min-w-0 flex-1">
@@ -917,6 +984,7 @@ function Home({
                       أفضل إتقان {best}٪
                     </span>
                   )}
+                  {!signedIn && <span className="rounded-full border border-amber-300/40 bg-amber-400/10 px-2 py-0.5 text-xs font-black text-amber-200">🔒 للمسجلين</span>}
                 </span>
                 <span className="mt-1 block text-sm text-[var(--dim)]">{e.tagline}</span>
                 <span className="mt-2 block text-xs text-[var(--accent)]">
@@ -929,9 +997,11 @@ function Home({
                   />
                 </span>
                 <span className="mt-1 block text-[11px] font-bold text-[var(--dim)]">
-                  {best != null
-                    ? `إتقانك ${best}٪ — الشبح ${best >= 80 ? "قرب يختفي" : "لسا ظاهر معك"}`
-                    : "لسا ما جرّبتها — الشبح بيشرحلك أول مرة"}
+                  {!signedIn
+                    ? "تصفّحها هسا، وسجّل عشان تبدأ وتشغّل الكاميرا"
+                    : best != null
+                      ? `إتقانك ${best}٪ — الشبح ${best >= 80 ? "قرب يختفي" : "لسا ظاهر معك"}`
+                      : "لسا ما جرّبتها — الشبح بيشرحلك أول مرة"}
                 </span>
               </span>
               <span aria-hidden="true" className="text-2xl text-[var(--dim)]">‹</span>
@@ -942,8 +1012,111 @@ function Home({
     </section>
   );
 
+  const pageTitles: Record<Exclude<Page, "home">, [string, string]> = {
+    sports: ["الرياضات والمهارات", "كل المتوفر حاليًا في نيفاليا، والقادم بنضيفه وحدة وحدة بعد ما نثبت دقته."],
+    how: ["كيف تعمل نيفاليا؟", "شبح يعلّمك، كاميرا تتابعك، صوت يصححك، وبعدين الشبح بيختفي وبتعملها لحالك."],
+    sessions: ["جلساتي وتقدمي", "كل جلسة وإتقانك وأكثر غلطة تكررت معك، محفوظة بحسابك."],
+    account: ["حسابي وإعداداتي", "بيانات حسابك ورسوميات جهازك والدعم والخصوصية بمكان واحد."],
+    support: ["الدعم الفني", "واجهتك مشكلة بالكاميرا أو الصوت أو الحساب؟ ابعتلنا وصفها وبنراجعها."],
+    faq: ["الأسئلة الشائعة", "أجوبة سريعة عن الحساب والكاميرا والخصوصية وطريقة التدريب."],
+  };
+  const howSection = (
+    <section className="mt-10">
+      <h2 className="section-title text-2xl font-black">من أول نظرة لحد ما تعملها لحالك</h2>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {[
+          ["١", "الشبح بيشرح", "نيفاليا بتوريك الحركة ببطء خطوة خطوة، وبتحكي معك بالعامية قبل ما تبدأ."],
+          ["٢", "الكاميرا بتتابع جسمك", "حط الجوال قدامك، والتتبع بيصير على جهازك. فيديوك ما بيطلع من جوالك."],
+          ["٣", "تصحيح فوري بالصوت", "إذا وقفت أو غلطت أو تعبت، نيفاليا بتنتبه وبتحكي معك فقرة كاملة وبترجعك للحركة الصح."],
+          ["٤", "الشبح بيختفي", "كل ما إتقانك يزيد، حضور الشبح بيخف. وبآخر الطريق في اختبار بدون شبح عشان تثبت إن المهارة صارت بجسمك."],
+        ].map(([num, title, body]) => (
+          <article key={num} className="glass-card rounded-3xl p-5">
+            <span className="how-number">{num}</span>
+            <h3 className="mt-3 text-lg font-black">{title}</h3>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{body}</p>
+          </article>
+        ))}
+      </div>
+      <div className="glass-card mt-4 rounded-3xl p-5">
+        <h3 className="font-black">قبل ما تبدأ، نيفاليا بتجهّز المكان معك</h3>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">إذا الكاميرا بتهتز أو الإضاءة ضعيفة أو الجوال مايل أو جسمك مقصوص من الإطار، بتقلك شو تصلّح قبل العدّ. وإذا عملت تمرين غير المطلوب، بتوقف العدّ وبترجعك للتمرين الصح.</p>
+      </div>
+    </section>
+  );
+  const faqSection = (
+    <section className="mt-8 grid gap-3">
+      {[
+        ["بقدر أتصفح المنصة بدون حساب؟", "أيوه. الصفحة الرئيسية والرياضات وكيف تعمل والدعم والأسئلة الشائعة مفتوحة للتصفح. بس بدء التمرين والكاميرا والدبكة والجلسات والإعدادات بده حساب رسمي مسجل."],
+        ["ليش لازم أعمل حساب قبل تسجيل الدخول؟", "عشان جلساتك وإتقانك وإعداداتك ينحفظوا باسمك. الدخول بجيميل غير مسجل بينرفض، ونيفاليا ما بتعملك حساب تلقائيًا من زر الدخول."],
+        ["هل فيديو الكاميرا بينرفع أو بينحفظ؟", "لا. تتبع الجسم بيصير على جوالك، وما بنرفع فيديوك ولا بنحفظه. اللي بينحفظ بحسابك هو نتيجة الجلسة: التمرين والعدد والإتقان والأخطاء."],
+        ["شو الرياضات المتوفرة هسا؟", "الجيم: سكوات وضغط وبلانك ولانج. والدبكة الشامية بثلاثة مستويات. كرة القدم قادمة بعد تثبيت دقة الجيم والدبكة."],
+        ["شو يعني الشبح بيختفي؟", "بالبداية الشبح ظاهر بقوة عشان تقلده. مع التكرارات الصح وإتقانك، حضوره بيخف تدريجيًا، وبالاختبار الأخير بتعمل الحركة لحالك."],
+        ["الكاميرا ما اشتغلت، شو أعمل؟", "افتح الرابط الرسمي بمتصفح Safari، واسمح للكاميرا من إعدادات الآيفون، وسكّر أي تطبيق بيستخدمها. وإذا ضلت المشكلة، ابعتلنا من الدعم الفني."],
+      ].map(([q, a]) => (
+        <details key={q} className="faq-item glass-card rounded-3xl px-5 py-4">
+          <summary className="cursor-pointer font-black">{q}</summary>
+          <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{a}</p>
+        </details>
+      ))}
+    </section>
+  );
+  const supportSection = (
+    <section className="mt-8">
+      <div className="glass-card rounded-3xl p-5">
+        <h2 className="text-xl font-black">ابعت رسالة للدعم</h2>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">املأ النموذج وادعس إرسال، وبيفتح بريدك برسالة جاهزة لعنوان الدعم الرسمي. ما بنطلب كلمة مرورك أبدًا.</p>
+        <form
+          className="mt-4 flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const subject = encodeURIComponent(`دعم نيفاليا: ${supportTopic}`);
+            const body = encodeURIComponent(`الاسم: ${supportName || "غير مذكور"}\nالحساب: ${user?.email ?? "زائر غير مسجل"}\nالموضوع: ${supportTopic}\n\n${supportMessage}`);
+            window.location.href = `mailto:forhusam829@gmail.com?subject=${subject}&body=${body}`;
+          }}
+        >
+          <label className="text-sm font-bold" htmlFor="support-name">اسمك</label>
+          <input id="support-name" className="support-input" value={supportName} onChange={(e) => setSupportName(e.target.value)} placeholder="مثال: حسام" autoComplete="name" />
+          <label className="text-sm font-bold" htmlFor="support-topic">الموضوع</label>
+          <select id="support-topic" className="support-input" value={supportTopic} onChange={(e) => setSupportTopic(e.target.value)}>
+            <option>مشكلة بالكاميرا أو الصوت</option>
+            <option>مشكلة بالحساب أو تسجيل الدخول</option>
+            <option>مشكلة بالدبكة أو عدّ التكرارات</option>
+            <option>اقتراح رياضة أو مهارة</option>
+            <option>موضوع ثاني</option>
+          </select>
+          <label className="text-sm font-bold" htmlFor="support-message">شو صار معك بالضبط؟</label>
+          <textarea id="support-message" required rows={5} className="support-input resize-none" value={supportMessage} onChange={(e) => setSupportMessage(e.target.value)} placeholder="اكتب الخطوات اللي عملتها، وشو طلعلك على الشاشة…" />
+          <button type="submit" className="btn-primary rounded-full px-5 py-4 font-black text-[var(--on-accent)]" aria-label="إرسال رسالة الدعم بالبريد">إرسال للدعم بالبريد</button>
+        </form>
+        <p className="mt-4 text-center text-sm text-[var(--dim)]">
+          أو ابعت مباشرة إلى{" "}
+          <a href="mailto:forhusam829@gmail.com" dir="ltr" className="font-black text-[var(--accent)] underline">forhusam829@gmail.com</a>
+        </p>
+      </div>
+    </section>
+  );
+  const platformFooter = (
+    <footer className="mt-12 border-t border-[var(--border)] pt-6 text-center">
+      <p className="gym-sign text-sm font-black text-[var(--accent)]">NIVALIA · نيفاليا · حمّل مهارة بجسمك</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-2 text-sm font-black">
+        <button type="button" onClick={() => onNavigate("support")} className="footer-link">الدعم الفني</button>
+        <button type="button" onClick={() => onNavigate("faq")} className="footer-link">الأسئلة الشائعة</button>
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} className="footer-link">سياسة الخصوصية</a>
+      </div>
+      <p className="mt-4 text-xs leading-relaxed text-[var(--dim)]">تصفّح بحرية، وتدرّب بحسابك الرسمي. فيديو الكاميرا بيضل على جوالك.</p>
+    </footer>
+  );
+
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+    <main className="page-enter mx-auto w-full max-w-3xl px-4 pb-32">
+      {page !== "home" && (
+        <header className="page-hero mt-4">
+          <p className="gym-sign text-xs font-black text-[var(--accent)]">NIVALIA · نيفاليا</p>
+          <h1 className="headline-gradient mt-2 text-3xl font-black leading-tight sm:text-4xl">{pageTitles[page][0]}</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--dim)]">{pageTitles[page][1]}</p>
+        </header>
+      )}
+      {page === "home" && (<>
       <header className="pt-4">
         <div className="hero-stage px-5 pb-6 pt-6 text-center">
           <img
@@ -975,6 +1148,13 @@ function Home({
             حط الجوال قدامك وقلّد المدرب الشفاف. بيشرحلك الحركة خطوة خطوة ببطء،
             وبعدين الكاميرا بتتابع جسمك وتصححك بصوت عالٍ لحد ما تعملها لحالك.
           </p>
+          <div className="relative z-10 mt-5 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => signedIn ? onNavigate("sports") : onRequireAccount("بدء أول تدريب")} className="btn-primary rounded-full px-6 py-3.5 font-black text-[var(--on-accent)]" aria-label={signedIn ? "ابدأ التدريب" : "اعمل حسابك وابدأ التدريب"}>
+              {signedIn ? "ابدأ التدريب" : "اعمل حسابك وابدأ"}
+            </button>
+            <button type="button" onClick={() => onNavigate("how")} className="rounded-full border border-cyan-200/40 bg-black/40 px-6 py-3.5 font-black" aria-label="شوف كيف تعمل نيفاليا">شوف كيف بتشتغل</button>
+          </div>
+          {!signedIn && <p className="relative z-10 mt-3 text-xs font-bold text-amber-100">إنت بتتصفح كزائر: شوف كل المنصة، وسجّل بس لما بدك تستعملها فعليًا.</p>}
         </div>
         <div className="mt-4 flex flex-wrap gap-2 text-xs font-bold">
           <span className="rounded-full border border-[var(--border)] px-3 py-1.5">تتبع جسم مباشر على جوالك</span>
@@ -984,7 +1164,8 @@ function Home({
         </div>
       </header>
 
-      {data && data.totalSessions > 0 && (
+      </>)}
+      {(page === "home" || page === "sessions") && signedIn && data && data.totalSessions > 0 && (
         <div className="mt-6 grid grid-cols-3 gap-3 text-center">
           <div className="glass-card rounded-[var(--radius)] p-3">
             <p className="text-2xl font-black text-[var(--accent)]">{data.totalSessions}</p>
@@ -1003,6 +1184,7 @@ function Home({
         </div>
       )}
 
+      {(page === "home" || page === "account") && (
       <div className="glass-card mt-6 rounded-3xl p-4">
         {user ? (
           <div className="flex items-center justify-between gap-3">
@@ -1027,12 +1209,12 @@ function Home({
             <div>
               <h2 className="font-black">حسابك بالصالة</h2>
               <p className="mt-0.5 text-xs text-[var(--dim)]">
-                سجّل بالجيميل عشان تقدمك وجلساتك ينحفظوا باسمك.
+                تصفحك مفتوح، بس تقدمك وجلساتك بينحفظوا بس بحساب رسمي باسمك.
               </p>
             </div>
             <button
               type="button"
-              onClick={onAuth}
+              onClick={() => onRequireAccount("حفظ تقدمك وجلساتك")}
               aria-label="إنشاء حساب أو تسجيل الدخول"
               className="btn-primary shrink-0 rounded-full px-5 py-3 text-sm font-black text-[var(--on-accent)]"
             >
@@ -1041,7 +1223,8 @@ function Home({
           </div>
         )}
       </div>
-
+      )}
+      {page === "account" && signedIn && (
       <div className="glass-card mt-6 rounded-3xl p-4">
         <div className="flex flex-col gap-3">
           <div>
@@ -1076,7 +1259,8 @@ function Home({
           </div>
         </div>
       </div>
-
+      )}
+      {(page === "home" || page === "sports") && (<>
       {sectionBlock("gym", "الجيم", "تمارين بيت أساسية بعدّ تكرارات وتصحيح ظهر وركب وكوع.")}
       {sectionBlock("dabke", "الدبكة", "خطوات على الإيقاع، وتصحيح رجل يمين وشمال وتأخير.")}
 
@@ -1085,6 +1269,18 @@ function Home({
         بنبدأ بالجيم والدبكة وبنثبت دقة التصحيح، وبعدها بنضيف رياضات ثانية وحدة وحدة.
       </div>
 
+      </>)}
+      {(page === "home" || page === "how") && howSection}
+      {page === "support" && supportSection}
+      {page === "faq" && faqSection}
+      {page === "account" && signedIn && (
+        <section className="mt-6 grid gap-3 sm:grid-cols-3">
+          <button type="button" onClick={() => onNavigate("sessions")} className="glass-card rounded-3xl p-5 text-start font-black">جلساتي وتقدمي<span className="mt-1 block text-sm font-bold text-[var(--dim)]">سجلّك وإتقانك</span></button>
+          <button type="button" onClick={() => onNavigate("support")} className="glass-card rounded-3xl p-5 text-start font-black">الدعم الفني<span className="mt-1 block text-sm font-bold text-[var(--dim)]">ابعت مشكلتك بالبريد</span></button>
+          <a href={`${import.meta.env.BASE_URL}privacy.html`} className="glass-card rounded-3xl p-5 font-black">سياسة الخصوصية<span className="mt-1 block text-sm font-bold text-[var(--dim)]">شو بينحفظ وشو لا</span></a>
+        </section>
+      )}
+      {page === "sessions" && signedIn && (
       <section className="mt-10">
         <h2 className="section-title text-2xl font-black">سجلّك</h2>
         {loading && <p className="mt-3 text-sm text-[var(--dim)]">عم بحمّل سجلّك…</p>}
@@ -1131,12 +1327,8 @@ function Home({
           </ul>
         )}
       </section>
-
-      <footer className="mt-10 text-center text-sm text-[var(--dim)]">
-        <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-black text-[var(--accent)] underline">
-          سياسة الخصوصية
-        </a>
-      </footer>
+      )}
+      {platformFooter}
     </main>
   );
 }
@@ -1200,7 +1392,7 @@ function Setup({
   const [speed, setSpeed] = useState(1);
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+    <main className="page-enter mx-auto w-full max-w-3xl px-4 pb-32">
       <button type="button" onClick={onBack} className="mt-4 text-sm font-bold text-[var(--accent)]">
         › رجوع
       </button>
@@ -1459,6 +1651,9 @@ function Stage({
   onDemo: () => void;
   onFinish: (r: SessionResult) => void;
 }) {
+  const [supportName, setSupportName] = useState("");
+  const [supportTopic, setSupportTopic] = useState("مشكلة بالكاميرا أو الصوت");
+  const [supportMessage, setSupportMessage] = useState("");
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: (r: SessionResult) =>
@@ -3014,7 +3209,7 @@ function Result({
   };
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 pb-10">
+    <main className="page-enter mx-auto w-full max-w-3xl px-4 pb-32">
       <div className="pt-10 text-center">
         <GhostFigure exerciseId={result.exercise.id} size={120} />
         <p className="mt-2 text-sm font-bold text-[var(--dim)]">
