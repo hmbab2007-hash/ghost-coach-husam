@@ -596,9 +596,35 @@ export function voiceTextEn(ar: string): string | undefined {
 }
 
 // Translate the rendered DOM (text nodes + aria-label/placeholder/title)
-// whenever English is active. Internal state stays Arabic.
+// whenever English is active. Internal state stays Arabic. The Arabic
+// original of every mutated node/attribute is remembered so switching
+// back to Arabic restores it exactly (React will not re-render text it
+// believes is unchanged, so without this the user is trapped in English).
 let observer: MutationObserver | null = null;
 let translating = false;
+const originalText = new Map<Text, { original: string; translated: string }>();
+const originalAttrs = new Map<Element, Map<string, { original: string; translated: string }>>();
+
+function restoreOriginals() {
+  translating = true;
+  try {
+    for (const [node, pair] of originalText) {
+      // Only restore nodes still showing our translation; if React has
+      // since written new content into the node, leave that content alone.
+      if (node.isConnected && node.data === pair.translated) node.data = pair.original;
+    }
+    for (const [el, attrs] of originalAttrs) {
+      if (!el.isConnected) continue;
+      for (const [attr, pair] of attrs) {
+        if (el.getAttribute(attr) === pair.translated) el.setAttribute(attr, pair.original);
+      }
+    }
+  } finally {
+    translating = false;
+    originalText.clear();
+    originalAttrs.clear();
+  }
+}
 
 function translateNode(root: Node) {
   if (prefs.lang !== "en" || translating) return;
@@ -611,7 +637,10 @@ function translateNode(root: Node) {
     for (const t of nodes) {
       if (/[\u0600-\u06FF]/.test(t.data)) {
         const out = translateText(t.data);
-        if (out !== t.data) t.data = out;
+        if (out !== t.data) {
+          originalText.set(t, { original: t.data, translated: out });
+          t.data = out;
+        }
       }
     }
     const els = (root instanceof Element ? [root, ...root.querySelectorAll("[aria-label],[placeholder],[title]")] : []);
@@ -620,7 +649,11 @@ function translateNode(root: Node) {
         const v = el.getAttribute?.(attr);
         if (v && /[\u0600-\u06FF]/.test(v)) {
           const out = translateText(v);
-          if (out !== v) el.setAttribute(attr, out);
+          if (out !== v) {
+            if (!originalAttrs.has(el)) originalAttrs.set(el, new Map());
+            originalAttrs.get(el)!.set(attr, { original: v, translated: out });
+            el.setAttribute(attr, out);
+          }
         }
       }
     }
@@ -631,7 +664,10 @@ function translateNode(root: Node) {
 
 export function startDomTranslation() {
   if (observer) observer.disconnect();
-  if (prefs.lang !== "en") return;
+  if (prefs.lang !== "en") {
+    restoreOriginals();
+    return;
+  }
   translateNode(document.body);
   observer = new MutationObserver((mutations) => {
     if (translating) return;

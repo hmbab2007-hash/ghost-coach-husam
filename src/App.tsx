@@ -427,6 +427,7 @@ function autoGraphics(): GraphicsLevel {
 // ---------------------------------------------------------------------- app
 
 export function App() {
+  const queryClient = useQueryClient();
   const [screen, setScreen] = useState<Screen>({ name: "page", page: "home" });
   const [, setPrefsTick] = useState(0);
   useEffect(() => { loadLocalPrefs(); startDomTranslation(); }, []);
@@ -506,7 +507,13 @@ export function App() {
     applyPrefsToDocument();
     startDomTranslation();
     setPrefsTick((n) => n + 1);
-    if (signedIn) saveSettings.mutate(part);
+    if (signedIn) {
+      // Keep the cached server settings in step so a stale copy can never
+      // flip the language/theme/voice back after the user changes it.
+      queryClient.setQueryData(["settings", authToken], (old: Record<string, unknown> | undefined) =>
+        old ? { ...old, ...part } : old);
+      saveSettings.mutate(part);
+    }
   };
   const sessions = useQuery({
     queryKey: ["sessions", authToken],
