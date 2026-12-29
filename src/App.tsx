@@ -4,6 +4,7 @@ import type { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { api, type ApiResponse, GOOGLE_CLIENT_ID } from "./api";
 import gymHero from "./assets/gym-hero.webp";
 import { clipByKey } from "./voiceClips";
+import { pickEventVoice } from "./eventVoice";
 import {
   LM,
   angleDeg,
@@ -174,7 +175,7 @@ let currentClip: HTMLAudioElement | null = null;
 let voiceUnlocked = false;
 let clipGeneration = 0;
 
-type VoicePriority = "teach" | "normal" | "urgent";
+type VoicePriority = "teach" | "event" | "normal" | "urgent";
 interface VoiceItem { text: string; priority: VoicePriority; enqueuedAt: number; resumeAt?: number }
 const voiceQueue: VoiceItem[] = [];
 let currentVoice: VoiceItem | null = null;
@@ -224,7 +225,7 @@ function playNextVoice() {
   const now = Date.now();
   // Drop stale praise/normal lines instead of letting them pile up and
   // talk over the lesson minutes later. Teach lines never expire.
-  while (voiceQueue.length && voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) voiceQueue.shift();
+  while (voiceQueue.length && ((voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) || (voiceQueue[0]?.priority === "event" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 25000))) voiceQueue.shift();
   const item = voiceQueue.shift();
   if (!item) return;
   currentVoice = item;
@@ -288,7 +289,7 @@ function speak(text: string, interrupt = false, priority: VoicePriority = "norma
   const item: VoiceItem = { text, priority, enqueuedAt: Date.now() };
   if (priority === "urgent") {
     // Clear waiting normal lines; keep queued teach lines.
-    for (let i = voiceQueue.length - 1; i >= 0; i--) if (voiceQueue[i]?.priority === "normal") voiceQueue.splice(i, 1);
+    for (let i = voiceQueue.length - 1; i >= 0; i--) if (voiceQueue[i]?.priority === "normal" || voiceQueue[i]?.priority === "event") voiceQueue.splice(i, 1);
     if (voicePlaying && currentVoice) {
       const interrupted = currentVoice;
       if (interrupted.priority === "teach") {
@@ -300,6 +301,16 @@ function speak(text: string, interrupt = false, priority: VoicePriority = "norma
       try { currentClip?.pause(); window.speechSynthesis?.cancel(); } catch { /* ignore */ }
     }
     voiceQueue.unshift(item);
+  } else if (priority === "event") {
+    // Event paragraphs (3-5 sentences) wait behind teach lines and never
+    // cut them; at most two wait, older ones expire in playNextVoice.
+    if (voiceQueue.some((q) => q.text === text)) return;
+    voiceQueue.push(item);
+    while (voiceQueue.filter((q) => q.priority === "event").length > 2) {
+      const idx = voiceQueue.findIndex((q) => q.priority === "event");
+      if (idx < 0) break;
+      voiceQueue.splice(idx, 1);
+    }
   } else if (priority === "teach") {
     voiceQueue.push(item);
   } else if (interrupt) {
@@ -467,7 +478,7 @@ export function App() {
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-6 text-center text-[var(--text)]">
         <div>
           <p className="gym-sign mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
-            ✦ صالة الشبح ✦
+            ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
           </p>
           <p className="mt-4 text-lg font-black">لحظة، عم نتحقق من حسابك…</p>
         </div>
@@ -708,13 +719,13 @@ function Auth({
     <main className="mx-auto w-full max-w-xl px-4 pb-16 pt-6">
       <div className="hero-stage mt-2 px-5 py-8 text-center">
         <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
-          ✦ صالة الشبح ✦
+          ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
         </p>
         <h1 className="relative z-10 mt-4 text-3xl font-black">
-          {tab === "register" ? "اعمل حسابك وادخل الصف" : "أهلًا برجعتك للصالة"}
+          {tab === "register" ? "اعمل حسابك بنيفاليا وادخل الصف" : "أهلًا برجعتك لنيفاليا"}
         </h1>
         <p className="relative z-10 mt-2 text-sm text-[var(--dim)]">
-          حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
+          أنا نيفاليا، مساعدتك ومدربتك هون. حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
           المنصة بتشتغل بس بحساب رسمي مسجّل، سجّل عشان تدخل الصالة.
         </p>
       </div>
@@ -940,15 +951,15 @@ function Home({
             }}
           />
           <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
-            ✦ صالة الشبح ✦ جيم ودبكة ✦
+            ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
           </p>
           <div className="relative z-10 mx-auto -mb-2 mt-1 w-fit">
             <AnimatedGhost />
           </div>
           <h1 className="headline-gradient relative z-10 text-4xl font-black leading-tight sm:text-5xl">
-            الشبح بيعلّمك…
+            نيفاليا بتعلّمك…
             <br />
-            وبعدين بيختفي
+            وبعدين الشبح بيختفي
           </h1>
           <p className="relative z-10 mx-auto mt-3 max-w-xl text-base leading-relaxed text-[var(--dim)]">
             حط الجوال قدامك وقلّد المدرب الشفاف. بيشرحلك الحركة خطوة خطوة ببطء،
@@ -1555,12 +1566,7 @@ function Stage({
       prevBest: mode === "demo" ? null : prevBest,
     };
     if (!mutedRef.current) {
-      speak(
-        result.score >= 80
-          ? `خلصت! إتقانك ${result.score} بالمية. وحش!`
-          : `خلصت الجلسة. إتقانك ${result.score} بالمية. كمّل تدريب وبتصير أحسن.`,
-        true,
-      );
+      speak(pickEventVoice(result.score >= 80 ? "finish-high" : "finish-low"), true, "event");
     }
     saveRef.current.mutate(result);
     onFinish(result);
@@ -1572,7 +1578,7 @@ function Stage({
     engineRef.current = freshEngine(speed);
     ghostAlphaRef.current = mode === "test" ? 0 : 0.9;
     setHud((h) => ({ ...h, reps: 0, score: 100, feedback: "من الأول! قلّد الشبح", feedbackKind: "info" }));
-    if (!mutedRef.current) speak("من الأول", true);
+    if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
   }, [mode, speed]);
 
   // ---- camera + model ------------------------------------------------------
@@ -1646,7 +1652,7 @@ function Stage({
         if (cancelled) { landmarker.close(); return; }
         landmarkerRef.current = landmarker;
         setCamState("ready");
-        if (!mutedRef.current) speak(`يلا، ${exercise.name}. قلّد الشبح`, true);
+        if (!mutedRef.current) speak(pickEventVoice("intro"), true, "event");
       } catch {
         if (cancelled) return;
         setCamState("error");
@@ -1674,11 +1680,32 @@ function Stage({
         setHud((h) => ({ ...h, feedback: msg, feedbackKind: kind }));
       }
       if (speakIt && !mutedRef.current) {
+        // Husam: every event is a short colloquial paragraph (3-5
+        // sentences), rotating variants, never a single repeated line.
+        const category =
+          /افتح ركبك/.test(msg) ? "correct:knees"
+          : /ظهرك|صدرك لفوق/.test(msg) ? "correct:back"
+          : /انزل أكثر/.test(msg) ? "correct:depth"
+          : /خصرك|خصر/.test(msg) ? "correct:hips"
+          : /رجل غلط|قطّع رجلك/.test(msg) ? "correct:dabke-leg"
+          : /تأخرت|متأخرة/.test(msg) ? "correct:dabke-timing"
+          : /ارفع ركبتك|ادقّ رجلك/.test(msg) ? "correct:dabke-lift"
+          : /^سلسلة/.test(msg) ? "streak"
+          : /^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)/.test(msg) ? "praise"
+          : null;
+        if (!category) return;
+        // Praise paragraph at milestones only, so the coach is not
+        // talking over every single rep; HUD still updates each rep.
+        if (category === "praise") {
+          const n = Number(msg.match(/(\d+)/)?.[1] ?? 0);
+          if (n % 5 !== 0) return;
+        }
         const now = performance.now();
-        const lastSaid = eng.lastSpoken.get(msg) ?? 0;
-        if (now - lastSaid > 2800) {
-          eng.lastSpoken.set(msg, now);
-          speak(msg);
+        const lastSaid = eng.lastSpoken.get(category) ?? 0;
+        const gap = category === "praise" || category === "streak" ? 16000 : 14000;
+        if (now - lastSaid > gap) {
+          eng.lastSpoken.set(category, now);
+          speak(pickEventVoice(category), false, "event");
         }
       }
     };
@@ -1751,7 +1778,7 @@ function Stage({
           eng.lastStepIndex = -1;
           startedRef.current = true;
           setStarted(true);
-          if (!mutedRef.current) speak("هسا دورك! بسرعة طبيعية، ادقّ مع الشبح", true);
+          if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
           setHud((h) => ({
             ...h,
             feedback: "دورك! ادقّ مع الشبح بسرعة طبيعية",
@@ -1865,6 +1892,14 @@ function Stage({
         } else if (bodyH < 0.42) {
           framing = "إنت بعيد — قرّب شوي، ما في داعي تبعد كتير";
         }
+        if (framing && !mutedRef.current && !teachingRef.current) {
+          const lastSaid = envSpokenRef.current.get(framing) ?? 0;
+          if (now - lastSaid > 26000) {
+            envSpokenRef.current.set(framing, now);
+            const cat = framing.includes("بعيد") ? "framing:far" : framing.includes("قريب") ? "framing:close" : "framing:cut";
+            speak(pickEventVoice(cat), false, "event");
+          }
+        }
         if (!startedRef.current && !pausedRef.current) {
           if (framing === null && !envStateRef.current.hint) {
             frameTimerRef.current += dt;
@@ -1882,7 +1917,7 @@ function Stage({
               } else {
                 startedRef.current = true;
                 setStarted(true);
-                if (!mutedRef.current) speak("يلا، ابدأ!", true);
+                if (!mutedRef.current) speak(pickEventVoice("start"), true, "event");
               }
             }
           } else {
@@ -1974,9 +2009,10 @@ function Stage({
             };
             if (hint && !mutedRef.current) {
               const lastSaid = envSpokenRef.current.get(hint) ?? 0;
-              if (now - lastSaid > 12000) {
+              if (now - lastSaid > 26000) {
                 envSpokenRef.current.set(hint, now);
-                speak(hint);
+                const cat = hint.includes("تهتز") ? "env:shake" : hint.includes("مش منيحة") ? "env:dark" : hint.includes("قوية زيادة") ? "env:bright" : "env:tilt";
+                speak(pickEventVoice(cat), false, "event");
               }
             }
           }
@@ -2075,19 +2111,21 @@ function Stage({
 
         if (gateClosed) {
           // Waiting / wrong-exercise state: freeze counting and corrections.
-          if (!wrongConfirmed && eng.elapsed > 1.2 && now - lastWaitMsgRef.current > 7000) {
+          if (!wrongConfirmed && eng.elapsed > 1.2 && now - lastWaitMsgRef.current > 20000) {
             lastWaitMsgRef.current = now;
             const msg = hasMovedRef.current
               ? `وقفت! أنا شايفك، كمّل ${exercise.name} مثل الشبح`
               : `أنا شايفك، ابدأ الحركة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "info", false);
-            if (!mutedRef.current) speak(msg, false);
+            if (!mutedRef.current) {
+              speak(pickEventVoice(hasMovedRef.current ? `stopped:${exercise.id}` : "waiting"), false, "event");
+            }
           }
-          if (wrongConfirmed && now - lastWrongWarnRef.current > 9000) {
+          if (wrongConfirmed && now - lastWrongWarnRef.current > 20000) {
             lastWrongWarnRef.current = now;
             const msg = `اللي بتعمله غلط، هاد ${ACTIVITY_NAMES[detected]}! اعمل التمرين المطلوب على الشاشة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "bad", false);
-            if (!mutedRef.current) speak(msg, true, "urgent");
+            if (!mutedRef.current) speak(pickEventVoice(`wrong:${exercise.id}`), true, "urgent");
             eng.errorCounts.set(
               `عمل تمرين غلط بدل ${exercise.name}`,
               (eng.errorCounts.get(`عمل تمرين غلط بدل ${exercise.name}`) ?? 0) + 1,
@@ -2954,7 +2992,7 @@ function Result({
         : result.score >= 55
           ? "عم تتحسن. ركّز على أغلاطك تحت وكمّل"
           : "البداية دايمًا صعبة. أبطأ الإيقاع وقلّد الشبح خطوة خطوة";
-  const shareText = `حمّلت مهارة بجسمي: ${result.exercise.name} — ${result.reps} ${result.exercise.unit} بإتقان ${result.score}٪${result.mode === "test" ? " وبدون الشبح" : ""}. الشبح بيعلّمك وبعدين بيختفي.`;
+  const shareText = `مع نيفاليا NIVALIA حمّلت مهارة بجسمي: ${result.exercise.name} — ${result.reps} ${result.exercise.unit} بإتقان ${result.score}٪${result.mode === "test" ? " وبدون الشبح" : ""}. الشبح بيعلّمك وبعدين بيختفي.`;
 
   const copy = async () => {
     try {

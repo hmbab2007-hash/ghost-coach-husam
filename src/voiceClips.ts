@@ -126,6 +126,88 @@ import c124 from "./assets/voice/v124.mp3";
 import c125 from "./assets/voice/v125.mp3";
 import c126 from "./assets/voice/v126.mp3";
 import c127 from "./assets/voice/v127.mp3";
+import c128 from "./assets/voice/v128.mp3";
+import c129 from "./assets/voice/v129.mp3";
+import c130 from "./assets/voice/v130.mp3";
+import c131 from "./assets/voice/v131.mp3";
+import c132 from "./assets/voice/v132.mp3";
+import c133 from "./assets/voice/v133.mp3";
+import c134 from "./assets/voice/v134.mp3";
+import c135 from "./assets/voice/v135.mp3";
+import c136 from "./assets/voice/v136.mp3";
+import c137 from "./assets/voice/v137.mp3";
+import c138 from "./assets/voice/v138.mp3";
+import c139 from "./assets/voice/v139.mp3";
+import c140 from "./assets/voice/v140.mp3";
+import c141 from "./assets/voice/v141.mp3";
+import c142 from "./assets/voice/v142.mp3";
+import c143 from "./assets/voice/v143.mp3";
+import c144 from "./assets/voice/v144.mp3";
+import c145 from "./assets/voice/v145.mp3";
+import c146 from "./assets/voice/v146.mp3";
+import c147 from "./assets/voice/v147.mp3";
+import c148 from "./assets/voice/v148.mp3";
+import c149 from "./assets/voice/v149.mp3";
+import c150 from "./assets/voice/v150.mp3";
+import c151 from "./assets/voice/v151.mp3";
+import c152 from "./assets/voice/v152.mp3";
+import c153 from "./assets/voice/v153.mp3";
+import c154 from "./assets/voice/v154.mp3";
+import c155 from "./assets/voice/v155.mp3";
+import c156 from "./assets/voice/v156.mp3";
+import c157 from "./assets/voice/v157.mp3";
+import c158 from "./assets/voice/v158.mp3";
+import c159 from "./assets/voice/v159.mp3";
+import c160 from "./assets/voice/v160.mp3";
+import c161 from "./assets/voice/v161.mp3";
+import c162 from "./assets/voice/v162.mp3";
+import c163 from "./assets/voice/v163.mp3";
+import c164 from "./assets/voice/v164.mp3";
+import c165 from "./assets/voice/v165.mp3";
+import c166 from "./assets/voice/v166.mp3";
+import c167 from "./assets/voice/v167.mp3";
+import c168 from "./assets/voice/v168.mp3";
+import c169 from "./assets/voice/v169.mp3";
+import c170 from "./assets/voice/v170.mp3";
+import c171 from "./assets/voice/v171.mp3";
+import c172 from "./assets/voice/v172.mp3";
+import c173 from "./assets/voice/v173.mp3";
+import c174 from "./assets/voice/v174.mp3";
+import c175 from "./assets/voice/v175.mp3";
+import c176 from "./assets/voice/v176.mp3";
+import c177 from "./assets/voice/v177.mp3";
+import c178 from "./assets/voice/v178.mp3";
+import c179 from "./assets/voice/v179.mp3";
+import c180 from "./assets/voice/v180.mp3";
+import c181 from "./assets/voice/v181.mp3";
+import c182 from "./assets/voice/v182.mp3";
+import c183 from "./assets/voice/v183.mp3";
+import c184 from "./assets/voice/v184.mp3";
+import c185 from "./assets/voice/v185.mp3";
+import c186 from "./assets/voice/v186.mp3";
+import c187 from "./assets/voice/v187.mp3";
+import c188 from "./assets/voice/v188.mp3";
+import c189 from "./assets/voice/v189.mp3";
+import c190 from "./assets/voice/v190.mp3";
+import c191 from "./assets/voice/v191.mp3";
+import c192 from "./assets/voice/v192.mp3";
+import c193 from "./assets/voice/v193.mp3";
+import c194 from "./assets/voice/v194.mp3";
+import c195 from "./assets/voice/v195.mp3";
+import c196 from "./assets/voice/v196.mp3";
+import c197 from "./assets/voice/v197.mp3";
+import c198 from "./assets/voice/v198.mp3";
+import c199 from "./assets/voice/v199.mp3";
+import c200 from "./assets/voice/v200.mp3";
+import c201 from "./assets/voice/v201.mp3";
+import c202 from "./assets/voice/v202.mp3";
+import c203 from "./assets/voice/v203.mp3";
+import c204 from "./assets/voice/v204.mp3";
+import c205 from "./assets/voice/v205.mp3";
+import c206 from "./assets/voice/v206.mp3";
+import c207 from "./assets/voice/v207.mp3";
+import c208 from "./assets/voice/v208.mp3";
+import c209 from "./assets/voice/v209.mp3";
 import voiceManifest from "./assets/voice/manifest.json";
 const byFile: Record<string,string> = {
   "v000.mp3": c0,
@@ -256,6 +338,88 @@ const byFile: Record<string,string> = {
   "v125.mp3": c125,
   "v126.mp3": c126,
   "v127.mp3": c127,
+  "v128.mp3": c128,
+  "v129.mp3": c129,
+  "v130.mp3": c130,
+  "v131.mp3": c131,
+  "v132.mp3": c132,
+  "v133.mp3": c133,
+  "v134.mp3": c134,
+  "v135.mp3": c135,
+  "v136.mp3": c136,
+  "v137.mp3": c137,
+  "v138.mp3": c138,
+  "v139.mp3": c139,
+  "v140.mp3": c140,
+  "v141.mp3": c141,
+  "v142.mp3": c142,
+  "v143.mp3": c143,
+  "v144.mp3": c144,
+  "v145.mp3": c145,
+  "v146.mp3": c146,
+  "v147.mp3": c147,
+  "v148.mp3": c148,
+  "v149.mp3": c149,
+  "v150.mp3": c150,
+  "v151.mp3": c151,
+  "v152.mp3": c152,
+  "v153.mp3": c153,
+  "v154.mp3": c154,
+  "v155.mp3": c155,
+  "v156.mp3": c156,
+  "v157.mp3": c157,
+  "v158.mp3": c158,
+  "v159.mp3": c159,
+  "v160.mp3": c160,
+  "v161.mp3": c161,
+  "v162.mp3": c162,
+  "v163.mp3": c163,
+  "v164.mp3": c164,
+  "v165.mp3": c165,
+  "v166.mp3": c166,
+  "v167.mp3": c167,
+  "v168.mp3": c168,
+  "v169.mp3": c169,
+  "v170.mp3": c170,
+  "v171.mp3": c171,
+  "v172.mp3": c172,
+  "v173.mp3": c173,
+  "v174.mp3": c174,
+  "v175.mp3": c175,
+  "v176.mp3": c176,
+  "v177.mp3": c177,
+  "v178.mp3": c178,
+  "v179.mp3": c179,
+  "v180.mp3": c180,
+  "v181.mp3": c181,
+  "v182.mp3": c182,
+  "v183.mp3": c183,
+  "v184.mp3": c184,
+  "v185.mp3": c185,
+  "v186.mp3": c186,
+  "v187.mp3": c187,
+  "v188.mp3": c188,
+  "v189.mp3": c189,
+  "v190.mp3": c190,
+  "v191.mp3": c191,
+  "v192.mp3": c192,
+  "v193.mp3": c193,
+  "v194.mp3": c194,
+  "v195.mp3": c195,
+  "v196.mp3": c196,
+  "v197.mp3": c197,
+  "v198.mp3": c198,
+  "v199.mp3": c199,
+  "v200.mp3": c200,
+  "v201.mp3": c201,
+  "v202.mp3": c202,
+  "v203.mp3": c203,
+  "v204.mp3": c204,
+  "v205.mp3": c205,
+  "v206.mp3": c206,
+  "v207.mp3": c207,
+  "v208.mp3": c208,
+  "v209.mp3": c209,
 };
 export const clipByKey = new Map<string,string>();
 for (const [key,file] of Object.entries(voiceManifest as Record<string,string>)) { const url = byFile[file]; if (url) clipByKey.set(key,url); }
