@@ -108,9 +108,89 @@ export function checkPerson(pts: Pt[] | null | undefined, horizontal = false): P
   return { ok: true, confidence, reason: "ok" };
 }
 
-/** Lighting gate: too dark (or blown out) means no counting at all. */
-export function lightAllowsCounting(avgLum: number | null): boolean {
-  return avgLum !== null && avgLum >= 58 && avgLum <= 235;
+export interface LightStats {
+  avg: number;
+  p50: number;
+  p75: number;
+  p90: number;
+  /** Fraction of pixels brighter than 90 (a lit body / lit area). */
+  litFrac: number;
+}
+
+/** Brightness distribution of a grayscale sample (histogram percentiles). */
+export function analyzeLight(values: ArrayLike<number>): LightStats | null {
+  if (!values || values.length === 0) return null;
+  const hist = new Float64Array(256);
+  let sum = 0;
+  let lit = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = Math.max(0, Math.min(255, Math.round(values[i] ?? 0)));
+    hist[v] = (hist[v] ?? 0) + 1;
+    sum += v;
+    if (v > 90) lit++;
+  }
+  const pct = (q: number) => {
+    const target = values.length * q;
+    let acc = 0;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v] ?? 0;
+      if (acc >= target) return v;
+    }
+    return 255;
+  };
+  return {
+    avg: sum / values.length,
+    p50: pct(0.5),
+    p75: pct(0.75),
+    p90: pct(0.9),
+    litFrac: lit / values.length,
+  };
+}
+
+export interface LightAssessment {
+  /** May counting proceed (light-wise)? */
+  ok: boolean;
+  state: "ok" | "dark" | "bright" | "unknown";
+}
+
+/**
+ * Lighting judgement calibrated for a normal room on a phone front
+ * camera. The old rule (whole-frame mean >= 58) called ordinary lit
+ * rooms "dark" — dark walls/clothing drag the mean down even when the
+ * person is perfectly visible. So: judge by the brightness
+ * DISTRIBUTION, and treat a clearly tracked body (high landmark
+ * confidence, already anatomy- and stability-checked) as the primary
+ * evidence that the light is sufficient. A dark background must never
+ * block counting a clear body. Only true darkness (no lit area at
+ * all) or a covered lens blocks, and empty-room safety still comes
+ * from the person gate itself.
+ */
+export function assessLight(
+  stats: LightStats | null,
+  personConfidence = 0,
+): LightAssessment {
+  const clearBody = personConfidence >= 0.68;
+  if (!stats) return { ok: clearBody, state: "unknown" };
+  // Lens covered / pitch black: nothing can be seen, whatever the
+  // landmarks claim.
+  if (stats.avg < 6 && stats.p90 < 20) return { ok: false, state: "dark" };
+  const blown = stats.avg > 240 && stats.p50 > 238;
+  if (blown) return { ok: clearBody, state: "bright" };
+  // Usable light: a modest mean, OR a decently lit upper quartile, OR
+  // a real lit area (the body) against a dark background.
+  const usable =
+    stats.avg >= 30 || stats.p75 >= 42 || stats.p90 >= 75 || stats.litFrac >= 0.08;
+  if (usable || clearBody) return { ok: true, state: "ok" };
+  return { ok: false, state: "dark" };
+}
+
+/** Back-compat mean-only check, recalibrated to normal-room light. */
+export function lightAllowsCounting(avgLum: number | null, personConfidence = 0): boolean {
+  if (avgLum === null) return personConfidence >= 0.68;
+  return assessLight(
+    { avg: avgLum, p50: avgLum, p75: avgLum, p90: avgLum, litFrac: avgLum > 90 ? 1 : 0 },
+    personConfidence,
+  ).ok;
 }
 
 /**

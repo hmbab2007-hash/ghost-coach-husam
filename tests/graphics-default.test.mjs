@@ -36,5 +36,14 @@ test("living hall: falling spotlights glow and wink, smooth calms them", () => {
   assert.doesNotMatch(wink, /width|height|top|left|margin|padding/);
   // Smooth graphics calms the hall right down.
   assert.match(theme, /\[data-graphics="smooth"\] \.hero-beam \{ opacity: \.14; \}/);
+  // Wow layer: halo around ghost, light pools, sheen, six sparks.
+  assert.match(app, /hero-halo/);
+  assert.equal((app.match(/hero-pool hero-pool-/g) ?? []).length, 4);
+  assert.equal((app.match(/hero-spark hero-spark-/g) ?? []).length, 6);
+  assert.match(app, /hero-sheen/);
+  assert.match(theme, /@keyframes hero-halo-breathe/);
+  assert.match(theme, /@keyframes hero-pool-breathe/);
+  assert.match(theme, /@keyframes hero-sheen-sweep/);
+  assert.match(theme, /\[data-graphics="smooth"\] \.hero-sheen \{ display: none; \}/);
   assert.match(theme, /prefers-reduced-motion/);
 });

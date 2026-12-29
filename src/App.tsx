@@ -15,7 +15,7 @@ import {
   mid,
   type Pt,
 } from "./pose";
-import { checkPerson, lightAllowsCounting, PersonStability } from "./personGate";
+import { analyzeLight, assessLight, checkPerson, PersonStability, type LightStats } from "./personGate";
 
 // ---------------------------------------------------------------- exercises
 
@@ -1441,11 +1441,21 @@ function Home({
             <span className="hero-spark hero-spark-1" />
             <span className="hero-spark hero-spark-2" />
             <span className="hero-spark hero-spark-3" />
+            <span className="hero-spark hero-spark-4" />
+            <span className="hero-spark hero-spark-5" />
+            <span className="hero-spark hero-spark-6" />
+            <span className="hero-pool hero-pool-1" />
+            <span className="hero-pool hero-pool-2" />
+            <span className="hero-pool hero-pool-3" />
+            <span className="hero-pool hero-pool-4" />
+            <span className="hero-sheen" />
           </div>
           <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
             ✦ نيفاليا NIVALIA ✦ حمّل مهارة بجسمك ✦
           </p>
-          <div className="relative z-10 mx-auto -mb-2 mt-1 w-fit">
+          <div className="hero-ghost-wrap relative z-10 mx-auto -mb-2 mt-1 w-fit">
+            <span aria-hidden="true" className="hero-halo" />
+            <span aria-hidden="true" className="hero-halo hero-halo-2" />
             <AnimatedGhost />
           </div>
           <h1 className="headline-gradient relative z-10 text-4xl font-black leading-tight sm:text-5xl">
@@ -2091,12 +2101,16 @@ function Stage({
   const prevGrayRef = useRef<Float32Array | null>(null);
   const shakeStreakRef = useRef(0);
   const lastEnvCheckRef = useRef(0);
-  const envStateRef = useRef<{ hint: string | null; lightOk: boolean | null; steadyOk: boolean | null; avgLum: number | null }>({
+  const envStateRef = useRef<{ hint: string | null; lightOk: boolean | null; steadyOk: boolean | null; light: LightStats | null; lightState: "ok" | "dark" | "bright" | "unknown" }>({
     hint: null,
     lightOk: null,
     steadyOk: null,
-    avgLum: null,
+    light: null,
+    lightState: "unknown",
   });
+  const personConfidenceRef = useRef(0);
+  const darkStreakRef = useRef(0);
+  const brightStreakRef = useRef(0);
   const personStabilityRef = useRef(new PersonStability());
   const personStableRef = useRef(false);
   const lastNotSeenWarnRef = useRef(0);
@@ -2428,6 +2442,7 @@ function Stage({
               : null;
             const horizontal = exercise.id === "pushup" || exercise.id === "plank";
             const check = checkPerson(raw, horizontal);
+            personConfidenceRef.current = check.ok ? check.confidence : 0;
             personStableRef.current = personStabilityRef.current.update(check, raw, now);
             if (raw && check.ok) {
               const prevSmooth = smoothPtsRef.current;
@@ -2456,6 +2471,7 @@ function Stage({
             smoothPtsRef.current = null;
             personStabilityRef.current.reset();
             personStableRef.current = false;
+            personConfidenceRef.current = 0;
             activityRef.current = [];
             hasMovedRef.current = false;
           }
@@ -2530,7 +2546,7 @@ function Stage({
           }
         }
         if (!startedRef.current && !pausedRef.current) {
-          if (framing === null && !envStateRef.current.hint && lightAllowsCounting(envStateRef.current.avgLum)) {
+          if (framing === null && !envStateRef.current.hint && assessLight(envStateRef.current.light, personConfidenceRef.current).ok) {
             frameTimerRef.current += dt;
             const remain = Math.ceil(3 - frameTimerRef.current);
             setCountdown(remain > 0 ? remain : null);
@@ -2569,15 +2585,20 @@ function Stage({
             sctx.drawImage(video, 0, 0, 48, 36);
             const data = sctx.getImageData(0, 0, 48, 36).data;
             const gray = new Float32Array(48 * 36);
-            let lumSum = 0;
+            // Light is judged on the center region (where the body is),
+            // not the whole frame: dark walls/corners must not drag a
+            // lit room into "dark".
+            const centerVals: number[] = [];
             for (let i = 0; i < gray.length; i++) {
               const r = data[i * 4] ?? 0;
               const g = data[i * 4 + 1] ?? 0;
               const b = data[i * 4 + 2] ?? 0;
               gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-              lumSum += gray[i] ?? 0;
+              const x = i % 48;
+              const y = Math.floor(i / 48);
+              if (x >= 10 && x < 38 && y >= 4 && y < 33) centerVals.push(gray[i] ?? 0);
             }
-            const avgLum = lumSum / gray.length;
+            const light = analyzeLight(centerVals);
             // Corner-strip frame difference = camera shake (background moves),
             // unlike the user's own movement in the center.
             let shake = false;
@@ -2620,8 +2641,14 @@ function Stage({
                 tilt = ang > 16;
               }
             }
-            const dark = avgLum < 58;
-            const bright = avgLum > 235;
+            // A clearly tracked body is the primary proof the light is
+            // enough; dark/bright warnings need sustained samples so a
+            // single auto-exposure dip never nags or blocks.
+            const assessment = assessLight(light, personConfidenceRef.current);
+            darkStreakRef.current = assessment.state === "dark" ? darkStreakRef.current + 1 : 0;
+            brightStreakRef.current = assessment.state === "bright" ? brightStreakRef.current + 1 : 0;
+            const dark = darkStreakRef.current >= 3;
+            const bright = brightStreakRef.current >= 2 && personConfidenceRef.current < 0.68;
             const hint = shake
               ? "الكاميرا عم تهتز! ثبّت الجوال على كرسي أو طاولة وما تلمسه"
               : dark
@@ -2633,9 +2660,10 @@ function Stage({
                     : null;
             envStateRef.current = {
               hint,
-              lightOk: !dark && !bright,
+              lightOk: assessment.ok,
               steadyOk: !shake,
-              avgLum,
+              light,
+              lightState: assessment.state,
             };
             if (hint && !mutedRef.current) {
               const lastSaid = envSpokenRef.current.get(hint) ?? 0;
@@ -2705,7 +2733,7 @@ function Stage({
       }
       const personReady =
         mode === "demo" ||
-        (personStableRef.current && lightAllowsCounting(envStateRef.current.avgLum));
+        (personStableRef.current && assessLight(envStateRef.current.light, personConfidenceRef.current).ok);
       if (mode !== "demo" && startedRef.current && running && !personReady) {
         // Nobody clearly there (empty / dark / unclear): counting,
         // correction, and praise all stop; say so by voice and banner.
@@ -2713,7 +2741,7 @@ function Stage({
           lastNotSeenWarnRef.current = now;
           sayFeedback("مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك", "info", false);
           if (!mutedRef.current) {
-            const dark = (envStateRef.current.avgLum ?? 999) < 58;
+            const dark = envStateRef.current.lightState === "dark";
             speak(pickEventVoice(dark ? "env:dark" : "framing:cut", prefs.voice), false, "event");
           }
         }
@@ -2823,7 +2851,7 @@ function Stage({
           reps,
           score: Math.round(Math.max(0, Math.min(100, liveScore))),
           ghostPct: Math.round(ghostAlphaRef.current * 100),
-          bodySeen: mode === "demo" ? true : personStableRef.current && lightAllowsCounting(envStateRef.current.avgLum),
+          bodySeen: mode === "demo" ? true : personStableRef.current && assessLight(envStateRef.current.light, personConfidenceRef.current).ok,
           expectedSide,
           framing,
           envHint: envStateRef.current.hint,
