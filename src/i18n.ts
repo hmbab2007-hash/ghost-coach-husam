@@ -473,6 +473,8 @@ export const EN: Record<string, string> = {
   "راسك أو رجليك طالعين برا الشاشة — ابعد خطوة وحدة بس": "Your head or feet are out of frame — one step back",
   "إنت قريب كتير — ابعد خطوة وحدة": "You are too close — one step back",
   "إنت بعيد — قرّب شوي، ما في داعي تبعد كتير": "You are far — come a little closer, no need to be far",
+  "إنت بعيد كتير — قرّب شوي عشان أشوفك منيح، والشبح بيزبط حجمه عليك":
+    "You are very far — come a little closer so I can see you well; the ghost adjusts its size to you",
   "الكاميرا عم تهتز! ثبّت الجوال على كرسي أو طاولة وما تلمسه":
     "The camera is shaking! Steady the phone on a chair or table and do not touch it",
   "الإضاءة مش منيحة! شغّل ضو الغرفة أو قرّب من شباك عشان أكمل معك":

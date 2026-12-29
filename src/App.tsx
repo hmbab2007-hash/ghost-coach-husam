@@ -16,6 +16,7 @@ import {
   type Pt,
 } from "./pose";
 import { analyzeLight, assessLight, checkPerson, PersonStability, type LightStats } from "./personGate";
+import { applyGhostFit, DEFAULT_FIT, distanceGuidance, measureGhostFit, smoothGhostFit, type GhostFit } from "./ghostFit";
 import { createPoseLoader, downloadPoseAssets, PoseTimeoutError, POSE_WASM_BASE, type PoseLoaderState } from "./poseLoader";
 
 // ---------------------------------------------------------------- exercises
@@ -2139,6 +2140,7 @@ function Stage({
   const smoothPtsRef = useRef<Pt[] | null>(null);
   const lastDetectRef = useRef(0);
   const ghostAlphaRef = useRef(mode === "test" ? 0 : 0.9);
+  const ghostFitRef = useRef<GhostFit>(DEFAULT_FIT);
 
   const [paused, setPaused] = useState(false);
   const isDabke = exercise.kind === "steps";
@@ -2598,18 +2600,22 @@ function Stage({
         }));
 
       // Framing coach + auto countdown for camera modes.
+      // Adaptive ghost: shrink/grow and move with the learner's real
+      // body in frame, so a distant (small) body still matches the
+      // ghost exactly. Holds its last fit if the person blips out.
+      if (mode !== "demo" && pts && personStableRef.current) {
+        const measured = measureGhostFit(pts, exercise.id === "pushup" || exercise.id === "plank");
+        if (measured) ghostFitRef.current = smoothGhostFit(ghostFitRef.current, measured, dt);
+      }
       let framing: string | null = null;
       if (mode !== "demo" && pts && personStableRef.current) {
-        const ys = pts.map((pt) => pt.y);
-        const xs = pts.map((pt) => pt.x);
-        const bodyH = Math.max(...ys) - Math.min(...ys);
-        const bodyW = Math.max(...xs) - Math.min(...xs);
-        if (Math.min(...ys) < 0.03 || Math.max(...ys) > 0.99) {
+        const guide = distanceGuidance(pts, exercise.id === "pushup" || exercise.id === "plank");
+        if (guide === "cut") {
           framing = "راسك أو رجليك طالعين برا الشاشة — ابعد خطوة وحدة بس";
-        } else if (bodyH > 0.94 || bodyW > 0.96) {
+        } else if (guide === "close") {
           framing = "إنت قريب كتير — ابعد خطوة وحدة";
-        } else if (bodyH < 0.42) {
-          framing = "إنت بعيد — قرّب شوي، ما في داعي تبعد كتير";
+        } else if (guide === "far") {
+          framing = "إنت بعيد كتير — قرّب شوي عشان أشوفك منيح، والشبح بيزبط حجمه عليك";
         }
         if (framing && !mutedRef.current && !teachingRef.current) {
           const lastSaid = envSpokenRef.current.get(framing) ?? 0;
@@ -2753,12 +2759,12 @@ function Stage({
         }
       }
 
-      const ghost = ghostPoseAt(exercise.id, eng.cycle);
+      const ghost = applyGhostFit(ghostPoseAt(exercise.id, eng.cycle), ghostFitRef.current);
       if (ghostAlphaRef.current > 0.02) {
         drawSkeleton(ctx, inRect(ghost), W, H, {
           color: "#22d3ee",
           alpha: ghostAlphaRef.current,
-          lineWidth: Math.max(5, W / 85),
+          lineWidth: Math.max(4, (W / 85) * Math.max(0.55, ghostFitRef.current.scale)),
           glow: graphics !== "smooth",
           jointColor: "#a5f3fc",
         });
@@ -2772,14 +2778,14 @@ function Stage({
         const pulseR = (0.15 + stepFrac * 0.55) * Math.min(W, H);
         ctx.save();
         ctx.beginPath();
-        ctx.ellipse(W / 2, H * 0.94, pulseR, pulseR * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(rect.x + ghostFitRef.current.anchorX * rect.w, rect.y + ghostFitRef.current.anchorY * rect.h, pulseR * Math.max(0.45, ghostFitRef.current.scale), pulseR * 0.22 * Math.max(0.45, ghostFitRef.current.scale), 0, 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(34, 211, 238, ${0.35 * (1 - stepFrac)})`;
         ctx.lineWidth = 3;
         ctx.stroke();
         // Footprints: expected side glows and grows toward the beat
         for (const side of ["left", "right"] as const) {
-          const fx = side === "right" ? W * 0.64 : W * 0.36;
-          const fy = H * 0.94;
+          const fx = rect.x + (ghostFitRef.current.anchorX + (side === "right" ? 0.14 : -0.14) * ghostFitRef.current.scale) * rect.w;
+          const fy = rect.y + ghostFitRef.current.anchorY * rect.h;
           const active = side === expected;
           const scale = active ? 1 + 0.35 * Math.sin(stepFrac * Math.PI) : 0.85;
           ctx.beginPath();
@@ -2795,10 +2801,10 @@ function Stage({
         // Impact ring where the last correct stomp landed
         const sinceImpact = eng.cycle - eng.lastImpactCycle;
         if (sinceImpact >= 0 && sinceImpact < 0.35 && eng.lastImpactSide) {
-          const fx = eng.lastImpactSide === "right" ? W * 0.64 : W * 0.36;
+          const fx = rect.x + (ghostFitRef.current.anchorX + (eng.lastImpactSide === "right" ? 0.14 : -0.14) * ghostFitRef.current.scale) * rect.w;
           const r = (0.04 + sinceImpact * 0.5) * Math.min(W, H);
           ctx.beginPath();
-          ctx.ellipse(fx, H * 0.94, r, r * 0.25, 0, 0, Math.PI * 2);
+          ctx.ellipse(fx, rect.y + ghostFitRef.current.anchorY * rect.h, r, r * 0.25, 0, 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(52, 211, 153, ${0.8 * (1 - sinceImpact / 0.35)})`;
           ctx.lineWidth = 4;
           ctx.stroke();
