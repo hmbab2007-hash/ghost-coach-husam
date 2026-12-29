@@ -20,7 +20,7 @@ async function remote<T>(action:string,args:unknown):Promise<T>{
 }
 export const api={
  listSessions(args:{limit?:number;token?:string|null}){
-  return remote<{sessions:SessionRow[];bestByExercise:Record<string,number>;totalSessions:number;totalReps:number}>("listSessions",args);
+  return remote<{sessions:SessionRow[];weeklySessions?:SessionRow[];streakDays?:number;activeDates?:string[];bestByExercise:Record<string,number>;totalSessions:number;totalReps:number}>("listSessions",args);
  },
  saveSession(args:Omit<SessionRow,"id"|"createdAt">&{token?:string|null}){
   return remote<{id:number}>("saveSession",args);

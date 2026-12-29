@@ -18,6 +18,9 @@ import {
 import { analyzeLight, assessLight, checkPerson, PersonStability, type LightStats } from "./personGate";
 import { applyGhostFit, DEFAULT_FIT, distanceGuidance, measureGhostFit, smoothGhostFit, type GhostFit } from "./ghostFit";
 import { createPoseLoader, downloadPoseAssets, PoseTimeoutError, POSE_WASM_BASE, type PoseLoaderState } from "./poseLoader";
+import { buildWeeklyLog, formatDuration } from "./weeklyLog";
+import { buildWeeklyPlan } from "./weeklyPlan";
+import { buildStreak } from "./streak";
 
 // ---------------------------------------------------------------- exercises
 
@@ -739,6 +742,197 @@ function levelTitle(data: SessionsData | undefined): string {
 function totalMinutes(data: SessionsData | undefined): number {
   const sec = (data?.sessions ?? []).reduce((a, s) => a + s.durationSec, 0);
   return Math.round(sec / 60);
+}
+
+function WeeklyPlanCard({ data, onPick }: { data: SessionsData | undefined; onPick: (e: Exercise) => void }) {
+  const plan = buildWeeklyPlan(data?.weeklySessions ?? data?.sessions, data?.bestByExercise ?? {});
+  const streakInfo = buildStreak(data?.weeklySessions ?? data?.sessions);
+  const streakDays = data?.streakDays ?? streakInfo.streak;
+  const activeSet = data?.activeDates
+    ? new Set(data.activeDates)
+    : new Set(streakInfo.line.filter((d) => d.active).map((d) =>
+        `${d.date.getFullYear()}-${String(d.date.getMonth() + 1).padStart(2, "0")}-${String(d.date.getDate()).padStart(2, "0")}`));
+  const streakLine = streakInfo.line.map((d) => ({
+    ...d,
+    active: activeSet.has(`${d.date.getFullYear()}-${String(d.date.getMonth() + 1).padStart(2, "0")}-${String(d.date.getDate()).padStart(2, "0")}`),
+  }));
+  const locale = prefs.lang === "en" ? "en" : "ar";
+  const dayLabel = (date: Date) =>
+    date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "short" });
+  return (
+    <section className="glass-card mt-6 rounded-3xl p-5" aria-label="خطتي الأسبوعية">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="section-title text-2xl font-black">خطتي الأسبوعية</h2>
+          <p className="mt-1 text-sm text-[var(--dim)]">جيم ودبكة وراحة، بأهداف يومية بتتعدل حسب إتقانك، والإنجاز بينعلّم تلقائيًا من جلساتك.</p>
+        </div>
+        <span className="rounded-full border border-[var(--border)] px-3 py-1.5 text-sm font-black text-[var(--accent)]">
+          {`مستوى الخطة: ${plan.level.label}`}
+        </span>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 text-center">
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-2xl font-black text-[var(--good)]">{plan.todayPercent}٪</p>
+          <p className="text-xs font-bold text-[var(--dim)]">إنجاز اليوم</p>
+          <span className="mastery-track mt-2 block" aria-hidden="true">
+            <span className="mastery-fill block" style={{ width: `${plan.todayPercent}%` }} />
+          </span>
+        </div>
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-2xl font-black text-[var(--accent)]">{plan.weekPercent}٪</p>
+          <p className="text-xs font-bold text-[var(--dim)]">إنجاز الأسبوع لحد هسا</p>
+          <span className="mastery-track mt-2 block" aria-hidden="true">
+            <span className="mastery-fill block" style={{ width: `${plan.weekPercent}%` }} />
+          </span>
+        </div>
+      </div>
+      <div className="mt-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-black">{`🔥 سلسلة الالتزام: ${streakDays} يوم متتالي`}</p>
+          <p className="text-xs font-bold text-[var(--dim)]">
+            {streakInfo.activeToday ? "تدرّبت اليوم، سلسلتك تجددت ✅" : "أي تمرين اليوم بيجدّد سلسلتك، ويوم كامل بدون تمرين بيكسرها."}
+          </p>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-1" aria-label="خط أيام سلسلة الالتزام">
+          {streakLine.map((d) => (
+            <span key={d.key} className="flex flex-col items-center gap-1">
+              <span
+                aria-hidden="true"
+                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-black ${
+                  d.active
+                    ? "bg-[var(--good)] text-black"
+                    : "border border-[var(--border)] text-[var(--dim)]"
+                } ${d.isToday ? "ring-2 ring-[var(--accent)]" : ""}`}
+              >
+                {d.active ? "✓" : "·"}
+              </span>
+              <span className="text-[10px] font-bold text-[var(--dim)]">
+                {d.date.toLocaleDateString(locale, { weekday: "narrow" })}
+              </span>
+            </span>
+          ))}
+        </div>
+      </div>
+      <ul className="mt-4 grid gap-2">
+        {plan.days.map((day) => (
+          <li
+            key={day.key}
+            className={`rounded-3xl border px-4 py-3 ${day.isToday ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-black">
+                {dayLabel(day.date)}
+                {day.isToday && <span className="ms-2 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-black text-[var(--on-accent)]">اليوم</span>}
+              </p>
+              <p className="text-xs font-bold text-[var(--dim)]">{day.title} · {`أنجزت ${day.percent}٪`}</p>
+            </div>
+            {day.kind === "rest" ? (
+              <p className="mt-1 text-sm font-bold text-[var(--dim)]">😴 راحة واستشفاء — جسمك بيبني العضل وانت مرتاح.</p>
+            ) : (
+              <ul className="mt-2 grid gap-1.5">
+                {day.items.map((item) => {
+                  const exercise = EXERCISES.find((e) => e.id === item.exerciseId);
+                  return (
+                    <li key={item.exerciseId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="font-bold">
+                        {item.complete ? "✅ " : "⬜ "}
+                        <span>{item.name}</span>
+                        <span className="text-[var(--dim)]">{` — الهدف ${item.target} ${item.unit} · عملت ${item.done}`}</span>
+                      </span>
+                      {day.isToday && !item.complete && exercise && (
+                        <button
+                          type="button"
+                          onClick={() => onPick(exercise)}
+                          aria-label={`ابدأ ${item.name}`}
+                          className="btn-primary rounded-full px-4 py-1.5 text-xs font-black text-[var(--on-accent)]"
+                        >
+                          ابدأ هسا
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <span className="mastery-track mt-2 block" aria-hidden="true">
+              <span className="mastery-fill block" style={{ width: `${day.percent}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function WeeklyLogCard({ data }: { data: SessionsData | undefined }) {
+  const weekly = buildWeeklyLog(data?.weeklySessions ?? data?.sessions);
+  const maxReps = Math.max(1, ...weekly.days.map((d) => d.reps));
+  const locale = prefs.lang === "en" ? "en" : "ar";
+  const dayLabel = (date: Date) =>
+    date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "short" });
+  return (
+    <section className="glass-card mt-6 rounded-3xl p-5" aria-label="سجلّي الأسبوعي">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="section-title text-2xl font-black">سجلّي الأسبوعي</h2>
+          <p className="mt-1 text-sm text-[var(--dim)]">آخر ٧ أيام من جلسات حسابك الحقيقية، يوم بيوم.</p>
+        </div>
+        <span className="rounded-full border border-[var(--border)] px-3 py-1.5 text-sm font-black text-[var(--accent)]">
+          {`🔥 سلسلة الالتزام ${weekly.streak} يوم`}
+        </span>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-2xl font-black text-[var(--accent)]">{weekly.totals.sessions}</p>
+          <p className="text-xs font-bold text-[var(--dim)]">جلسة هالأسبوع</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-2xl font-black text-[var(--good)]">{weekly.totals.reps}</p>
+          <p className="text-xs font-bold text-[var(--dim)]">تكرار وخطوة</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-lg font-black leading-8 text-[var(--warn)]">{formatDuration(weekly.totals.durationSec)}</p>
+          <p className="text-xs font-bold text-[var(--dim)]">وقت التدريب</p>
+        </div>
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-3">
+          <p className="text-2xl font-black text-[var(--accent)]">{weekly.totals.activeDays}/٧</p>
+          <p className="text-xs font-bold text-[var(--dim)]">أيام نشيطة</p>
+        </div>
+      </div>
+      <p className="mt-3 text-sm font-bold text-[var(--dim)]">
+        {weekly.bestDay
+          ? `أفضل يوم هالأسبوع: ${dayLabel(weekly.bestDay.date)} · ${weekly.bestDay.reps} تكرار/خطوة · إتقان ${weekly.bestDay.mastery ?? 0}٪`
+          : "لسا ما تدرّبت هالأسبوع. أول جلسة اليوم بتفتح سجلّك الأسبوعي."}
+        {weekly.totals.mastery != null && <> · {`متوسط إتقان الأسبوع ${weekly.totals.mastery}٪`}</>}
+      </p>
+      <ul className="mt-4 grid gap-2">
+        {weekly.days.map((day) => (
+          <li key={day.key} className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-black">{dayLabel(day.date)}</p>
+              {day.sessions.length ? (
+                <p className="text-xs font-bold text-[var(--dim)]">
+                  {`${day.sessions.length} جلسة · ${day.reps} تكرار/خطوة · إتقان ${day.mastery ?? 0}٪ · ${formatDuration(day.durationSec)}`}
+                </p>
+              ) : (
+                <p className="text-xs font-bold text-[var(--dim)]">راحة — ما في جلسات</p>
+              )}
+            </div>
+            {day.exercises.length > 0 && (
+              <p className="mt-1 flex flex-wrap gap-1.5 text-xs font-bold text-[var(--accent)]">
+                {day.exercises.map((name) => (
+                  <span key={name} className="rounded-full border border-[var(--border)] px-2 py-0.5">{name}</span>
+                ))}
+              </p>
+            )}
+            <span className="mastery-track mt-2 block" aria-hidden="true">
+              <span className="mastery-fill block" style={{ width: `${Math.round((day.reps / maxReps) * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function Auth({
@@ -1681,6 +1875,8 @@ function Home({
           <a href={`${import.meta.env.BASE_URL}privacy.html`} className="glass-card rounded-3xl p-5 font-black">سياسة الخصوصية<span className="mt-1 block text-sm font-bold text-[var(--dim)]">شو بينحفظ وشو لا</span></a>
         </section>
       )}
+      {page === "sessions" && signedIn && !loading && <WeeklyPlanCard data={data} onPick={onPick} />}
+      {page === "sessions" && signedIn && !loading && <WeeklyLogCard data={data} />}
       {page === "sessions" && signedIn && (
       <section className="mt-10">
         <h2 className="section-title text-2xl font-black">سجلّك</h2>

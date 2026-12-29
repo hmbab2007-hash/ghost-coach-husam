@@ -400,8 +400,24 @@ export default async function handler(req, res) {
       const rows = await q`SELECT * FROM ghost_sessions WHERE user_email=${scopeEmail} ORDER BY id DESC`;
       const bestByExercise = {};
       for (const r of rows) if (r.mode !== "demo") bestByExercise[r.exercise_id] = Math.max(bestByExercise[r.exercise_id] ?? 0, r.score);
+      const mapRow = (r) => ({ id: r.id, exerciseId: r.exercise_id, exerciseName: r.exercise_name, mode: r.mode, reps: r.reps, score: r.score, errors: JSON.parse(r.errors_json || "[]"), durationSec: r.duration_sec, createdAt: new Date(r.created_at).toISOString() });
+      // Weekly log needs every session of the last 7 local days, even if
+      // there are more than the list limit; 8 days covers timezone edges.
+      const weekAgo = Date.now() - 8 * 86400000;
+      // Commitment streak from ALL sessions: any exercise on a day counts,
+      // a day with none breaks it. Days are Asia/Jerusalem calendar days.
+      const dayKey = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      const activeDates = [...new Set(rows.map((r) => dayKey(new Date(r.created_at))))];
+      const activeSet = new Set(activeDates);
+      let streakDays = 0;
+      let cursor = Date.now();
+      if (!activeSet.has(dayKey(new Date(cursor)))) cursor -= 86400000;
+      while (activeSet.has(dayKey(new Date(cursor)))) { streakDays += 1; cursor -= 86400000; }
       return res.json({
-        sessions: rows.slice(0, limit).map((r) => ({ id: r.id, exerciseId: r.exercise_id, exerciseName: r.exercise_name, mode: r.mode, reps: r.reps, score: r.score, errors: JSON.parse(r.errors_json || "[]"), durationSec: r.duration_sec, createdAt: new Date(r.created_at).toISOString() })),
+        sessions: rows.slice(0, limit).map(mapRow),
+        weeklySessions: rows.filter((r) => new Date(r.created_at).getTime() >= weekAgo).map(mapRow),
+        streakDays,
+        activeDates: activeDates.filter((d) => d >= dayKey(new Date(Date.now() - 14 * 86400000))),
         bestByExercise, totalSessions: rows.length, totalReps: rows.reduce((n, r) => n + r.reps, 0),
       });
     }
