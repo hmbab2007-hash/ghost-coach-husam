@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hmbab2007-hash.github.io/ghost-coach-husam/sitemap.xml
