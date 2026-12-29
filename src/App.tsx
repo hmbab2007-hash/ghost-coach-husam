@@ -619,6 +619,7 @@ function Auth({
   const [name, setName] = useState("");
   const [birthdate, setBirthdate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
@@ -639,9 +640,13 @@ function Auth({
           }
           setGoogleBusy(true);
           setError(null);
+          setNotice(null);
           try {
-            const res = await api.googleLogin({ credential: response.credential });
+            const res = tab === "register"
+              ? await api.googleRegister({ credential: response.credential })
+              : await api.googleLogin({ credential: response.credential });
             if (res.ok && res.token && res.user) onSignIn(res.token, res.user);
+            else if (res.ok) { setTab("login"); setNotice(res.message ?? "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك."); }
             else setError(res.error ?? "ما قدرنا ندخّلك بجيميل، جرّب مرة ثانية");
           } catch {
             setError("ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية");
@@ -655,7 +660,7 @@ function Auth({
         type: "standard",
         theme: "outline",
         size: "large",
-        text: "continue_with",
+        text: tab === "register" ? "signup_with" : "continue_with",
         shape: "pill",
         logo_alignment: "left",
         locale: "ar",
@@ -675,7 +680,7 @@ function Auth({
       document.head.appendChild(script);
     }
     return () => { cancelled = true; };
-  }, [onSignIn]);
+  }, [onSignIn, tab]);
 
   const submit = async () => {
     setError(null);
@@ -703,6 +708,10 @@ function Auth({
           : await api.login({ email: email.trim(), password });
       if (res.ok && res.token && res.user) {
         onSignIn(res.token, res.user);
+      } else if (res.ok) {
+        setTab("login");
+        setNotice(res.message ?? "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك.");
+        setPassword("");
       } else {
         setError(res.error ?? "صار خطأ، جرّب مرة ثانية");
       }
@@ -754,16 +763,17 @@ function Auth({
         ))}
       </div>
 
-      <section className="glass-card mt-4 rounded-3xl p-5 text-center" aria-label="الدخول بجيميل">
-        <h2 className="text-lg font-black">ادخل بجيميل عطول</h2>
-        <p className="mt-1 text-sm text-[var(--dim)]">ادعس الزر، بيطلع حسابك، انقر عليه وبتدخل مباشرة بدون كلمة مرور.</p>
+      {notice && <p className="mt-4 rounded-2xl border border-emerald-300/40 bg-emerald-400/10 px-4 py-3 text-center text-sm font-black text-emerald-200" role="status">{notice}</p>}
+      <section className="glass-card mt-4 rounded-3xl p-5 text-center" aria-label={tab === "register" ? "إنشاء حساب بجيميل" : "الدخول بجيميل"}>
+        <h2 className="text-lg font-black">{tab === "register" ? "اعمل حسابك بجيميل أولًا" : "ادخل بجيميل"}</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">{tab === "register" ? "ادعس الزر واختر حسابك عشان نعملك حساب رسمي في نيفاليا، وبعدها سجّل دخولك." : "الدخول بس للحسابات المسجلة في نيفاليا. ادعس الزر واختر حسابك المسجل وبتدخل مباشرة."}</p>
         {GOOGLE_CLIENT_ID ? (
           <div className="mt-4 flex min-h-11 justify-center" dir="ltr">
-            <div ref={googleButtonRef} aria-label="الدخول بجيميل" />
+            <div ref={googleButtonRef} aria-label={tab === "register" ? "إنشاء حساب بجيميل" : "الدخول بجيميل"} />
           </div>
         ) : (
           <button type="button" disabled className="mt-4 w-full rounded-full border border-[var(--border)] bg-white px-5 py-3.5 font-black text-slate-700 opacity-70" aria-label="الدخول بجيميل">
-            G&nbsp;&nbsp;الدخول بجيميل
+            G&nbsp;&nbsp;{tab === "register" ? "إنشاء حساب بجيميل" : "الدخول بجيميل"}
           </button>
         )}
         {googleBusy && <p className="mt-3 text-sm font-bold text-[var(--accent)]">لحظة، عم نتحقق من حسابك…</p>}

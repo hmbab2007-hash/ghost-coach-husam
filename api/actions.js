@@ -1,4 +1,4 @@
-// Separate backend for «حمّل مهارة بجسمك» only.
+// Separate backend for NIVALIA «نيفاليا — حمّل مهارة بجسمك» only.
 // Requires DATABASE_URL for its OWN Postgres database (never Madar's).
 import { neon } from "@neondatabase/serverless";
 import { randomBytes, pbkdf2Sync, createHash, timingSafeEqual, createPublicKey, verify as cryptoVerify } from "node:crypto";
@@ -76,6 +76,20 @@ async function issueAuthToken(q, user) {
   await q`INSERT INTO ghost_tokens(token_hash,user_id) VALUES(${sha(token)},${user.id})`;
   return { ok: true, error: null, token, user: { email: user.email, name: user.name, birthdate: user.birthdate || "" } };
 }
+
+export const GOOGLE_NOT_REGISTERED = "ما عندك حساب مسجل في نيفاليا بعد. اعمل حسابك أولًا من تسجيل حساب جديد، وبعدها سجل دخولك.";
+export function googleAccountDecision({ bySub, byEmail, mode, sub }) {
+  const existing = bySub || byEmail || null;
+  if (mode === "register") {
+    if (existing) return { kind: "reject", error: "هاد الجيميل مسجل في نيفاليا من قبل. سجّل دخولك فيه من تبويب تسجيل الدخول." };
+    return { kind: "create" };
+  }
+  // login: never create an account here
+  if (!existing) return { kind: "reject", error: GOOGLE_NOT_REGISTERED };
+  if (existing.google_sub && existing.google_sub !== sub)
+    return { kind: "reject", error: "هاد الجيميل مربوط بحساب Google ثاني" };
+  return { kind: existing.google_sub ? "login" : "link-login", user: existing };
+}
 export default async function handler(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "no-store");
@@ -91,7 +105,7 @@ export default async function handler(req, res) {
   const { action, args = {} } = req.body || {};
   // Full gate: nothing on the platform works without an official,
   // server-verified account session. Only signing in/up is public.
-  const PUBLIC_ACTIONS = ["googleLogin", "register", "login", "me", "logout"];
+  const PUBLIC_ACTIONS = ["googleLogin", "googleRegister", "register", "login", "me", "logout"];
   if (!PUBLIC_ACTIONS.includes(action) && !args.token)
     return res.status(401).json({ ok: false, error: "سجّل دخولك بحسابك الرسمي أولًا عشان تستخدم المنصة" });
   if (action === "me" && !args.token) return res.json({ user: null });
@@ -100,7 +114,7 @@ export default async function handler(req, res) {
   if (!rateLimit(ip)) return res.status(429).json({ error: "too many requests" });
   try {
     const q = await db();
-    if (action === "googleLogin") {
+    if (action === "googleLogin" || action === "googleRegister") {
       if (!process.env.GOOGLE_CLIENT_ID)
         return res.json({ ok: false, error: "الدخول بجيميل لسه بده ربط حساب Google من الإدارة، جرّب التسجيل اليدوي هسا", token: null, user: null });
       let profile;
@@ -108,23 +122,20 @@ export default async function handler(req, res) {
       catch { return res.json({ ok: false, error: "ما قدرنا نتحقق من حساب جيميل، جرّب مرة ثانية", token: null, user: null }); }
       const email = clean(profile.email, 120).toLowerCase();
       const name = clean(profile.name || email.split("@")[0], 60);
-      let rows = await q`SELECT * FROM ghost_users WHERE google_sub=${profile.sub}`;
-      let user = rows[0];
-      if (!user) {
-        rows = await q`SELECT * FROM ghost_users WHERE email=${email}`;
-        user = rows[0];
-        if (user) {
-          if (user.google_sub && user.google_sub !== profile.sub)
-            return res.json({ ok: false, error: "هاد الجيميل مربوط بحساب Google ثاني", token: null, user: null });
-          rows = await q`UPDATE ghost_users SET google_sub=${profile.sub},name=${name} WHERE id=${user.id} RETURNING *`;
-          user = rows[0];
-        } else {
-          rows = await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,NULL,NULL,${profile.sub}) RETURNING *`;
-          user = rows[0];
-        }
+      const bySub = (await q`SELECT * FROM ghost_users WHERE google_sub=${profile.sub}`)[0] || null;
+      const byEmail = bySub ? null : (await q`SELECT * FROM ghost_users WHERE email=${email}`)[0] || null;
+      const decision = googleAccountDecision({ bySub, byEmail, mode: action === "googleRegister" ? "register" : "login", sub: profile.sub });
+      if (decision.kind === "reject")
+        return res.json({ ok: false, error: decision.error, token: null, user: null });
+      if (decision.kind === "create") {
+        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,NULL,NULL,${profile.sub})`;
+        return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميل من تبويب تسجيل الدخول." });
+      }
+      let user = decision.user;
+      if (decision.kind === "link-login") {
+        user = (await q`UPDATE ghost_users SET google_sub=${profile.sub} WHERE id=${user.id} RETURNING *`)[0];
       } else if (user.email !== email || user.name !== name) {
-        rows = await q`UPDATE ghost_users SET email=${email},name=${name} WHERE id=${user.id} RETURNING *`;
-        user = rows[0];
+        user = (await q`UPDATE ghost_users SET email=${email},name=${name} WHERE id=${user.id} RETURNING *`)[0];
       }
       return res.json(await issueAuthToken(q, user));
     }
@@ -140,8 +151,8 @@ export default async function handler(req, res) {
         const existing = await q`SELECT id FROM ghost_users WHERE email=${email}`;
         if (existing.length) return res.json({ ok: false, error: "هاد الجيميل مسجل من قبل، سجّل دخولك فيه", token: null, user: null });
         const salt = randomBytes(16).toString("hex");
-        const rows = await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt) VALUES(${email},${name},${birthdate},${hashPw(password, salt)},${salt}) RETURNING *`;
-        user = rows[0];
+        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt) VALUES(${email},${name},${birthdate},${hashPw(password, salt)},${salt})`;
+        return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميلك وكلمة المرور." });
       } else {
         const rows = await q`SELECT * FROM ghost_users WHERE email=${email}`;
         user = rows[0];

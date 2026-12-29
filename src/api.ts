@@ -4,7 +4,7 @@
 // server-verified session the platform cannot be used at all.
 export type SessionRow = { id:number; exerciseId:string; exerciseName:string; mode:"camera"|"demo"|"test"; reps:number; score:number; errors:string[]; durationSec:number; createdAt:string };
 export type AuthUser = { email:string; name:string; birthdate:string };
-export type AuthResult = { ok:boolean; error:string|null; token:string|null; user:AuthUser|null };
+export type AuthResult = { ok:boolean; error:string|null; token:string|null; user:AuthUser|null; message?:string };
 export type ApiResponse<T,K extends keyof T> = T[K] extends (...args:any[])=>any ? Awaited<ReturnType<T[K]>> : never;
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string|undefined) || "";
 const API_URL =
@@ -30,6 +30,10 @@ export const api={
  async register(args:{email:string;password:string;name:string;birthdate:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("register",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية",token:null,user:null};}
+ },
+ async googleRegister(args:{credential:string}):Promise<AuthResult>{
+  try{return await remote<AuthResult>("googleRegister",args);}
+  catch{return{ok:false,error:"ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية",token:null,user:null};}
  },
  async googleLogin(args:{credential:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("googleLogin",args);}
