@@ -128,8 +128,20 @@ export default async function handler(req, res) {
       if (decision.kind === "reject")
         return res.json({ ok: false, error: decision.error, token: null, user: null });
       if (decision.kind === "create") {
-        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,NULL,NULL,${profile.sub})`;
-        return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميل من تبويب تسجيل الدخول." });
+        // Husam: creating with Gmail must also set a platform password.
+        // No account exists until the password is set; the Google
+        // credential is re-verified on the second submit.
+        const password = String(args.password || "");
+        const confirm = String(args.confirmPassword || "");
+        if (!password)
+          return res.json({ ok: false, needPassword: true, error: null, token: null, user: null, email, name });
+        if (password.length < 6 || password.length > 200)
+          return res.json({ ok: false, needPassword: true, error: "كلمة المرور لازم تكون 6 حروف على الأقل", token: null, user: null, email, name });
+        if (password !== confirm)
+          return res.json({ ok: false, needPassword: true, error: "كلمة المرور وتأكيدها مش متطابقين", token: null, user: null, email, name });
+        const salt = randomBytes(16).toString("hex");
+        await q`INSERT INTO ghost_users(email,name,birthdate,password_hash,salt,google_sub) VALUES(${email},${name},NULL,${hashPw(password, salt)},${salt},${profile.sub})`;
+        return res.json({ ok: true, error: null, token: null, user: null, message: "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك بجيميل أو بجيميلك وكلمة المرور من تبويب تسجيل الدخول." });
       }
       let user = decision.user;
       if (decision.kind === "link-login") {
@@ -175,15 +187,43 @@ export default async function handler(req, res) {
       return res.status(401).json({ ok: false, error: "سجّل دخولك بحسابك الرسمي أولًا عشان تستخدم المنصة" });
     const scopeEmail = user.email;
     if (action === "getSettings") {
-      const key = `graphics:${user.id}`;
+      const key = `prefs:${user.id}`;
       const rows = await q`SELECT value FROM ghost_settings WHERE key=${key}`;
-      const v = rows[0]?.value;
-      return res.json({ graphics: ["smooth", "medium", "strong"].includes(v) ? v : null });
+      let prefs = {};
+      try { prefs = JSON.parse(rows[0]?.value || "{}"); } catch { prefs = {}; }
+      if (!prefs.graphics) {
+        const legacy = await q`SELECT value FROM ghost_settings WHERE key=${`graphics:${user.id}`}`;
+        if (["smooth", "medium", "strong"].includes(legacy[0]?.value)) prefs.graphics = legacy[0].value;
+      }
+      return res.json({
+        graphics: ["smooth", "medium", "strong"].includes(prefs.graphics) ? prefs.graphics : null,
+        lang: ["ar", "en"].includes(prefs.lang) ? prefs.lang : null,
+        theme: ["dark", "light"].includes(prefs.theme) ? prefs.theme : null,
+        voice: ["woman", "girl"].includes(prefs.voice) ? prefs.voice : null,
+      });
     }
     if (action === "saveSettings") {
-      if (!["smooth", "medium", "strong"].includes(args.graphics)) return res.status(400).json({ error: "graphics" });
-      const key = `graphics:${user.id}`;
-      await q`INSERT INTO ghost_settings(key,value) VALUES(${key},${args.graphics}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;
+      const key = `prefs:${user.id}`;
+      const rows = await q`SELECT value FROM ghost_settings WHERE key=${key}`;
+      let prefs = {};
+      try { prefs = JSON.parse(rows[0]?.value || "{}"); } catch { prefs = {}; }
+      if (args.graphics !== undefined) {
+        if (!["smooth", "medium", "strong"].includes(args.graphics)) return res.status(400).json({ error: "graphics" });
+        prefs.graphics = args.graphics;
+      }
+      if (args.lang !== undefined) {
+        if (!["ar", "en"].includes(args.lang)) return res.status(400).json({ error: "lang" });
+        prefs.lang = args.lang;
+      }
+      if (args.theme !== undefined) {
+        if (!["dark", "light"].includes(args.theme)) return res.status(400).json({ error: "theme" });
+        prefs.theme = args.theme;
+      }
+      if (args.voice !== undefined) {
+        if (!["woman", "girl"].includes(args.voice)) return res.status(400).json({ error: "voice" });
+        prefs.voice = args.voice;
+      }
+      await q`INSERT INTO ghost_settings(key,value) VALUES(${key},${JSON.stringify(prefs)}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;
       return res.json({ ok: true });
     }
     if (action === "listSessions") {

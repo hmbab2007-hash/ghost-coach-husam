@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { api, type ApiResponse, GOOGLE_CLIENT_ID } from "./api";
 import gymHero from "./assets/gym-hero.webp";
-import { clipByKey } from "./voiceClips";
+import { clipUrl, hasClip } from "./voiceClips";
 import { pickEventVoice } from "./eventVoice";
+import { prefs, loadLocalPrefs, saveLocalPrefs, applyPrefsToDocument, startDomTranslation, type Lang, type Theme, type VoiceKind, translateText } from "./i18n";
 import {
   LM,
   angleDeg,
@@ -90,42 +91,55 @@ const EXERCISES: Exercise[] = [
   },
   {
     id: "dabke-basic",
-    name: "دبكة أساسية",
+    name: "المرحلة ١ · الشمالية الأساسية",
     section: "dabke",
     kind: "steps",
-    tagline: "الخطوة الشامية الأصلية: ست عدّات، تقطيع ورفعة ودقّة",
+    tagline: "الخطوة الشامية الأصلية ببطء: ست عدّات، تقطيع ورفعة ودقّة",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "توقيت الخطوة"],
-    setup: "حط الجوال قدامك وخلي رجليك يبينوا منيح. الدبكة ست عدّات: قطّع شمالك قدام يمينك، خطوة يمين لبرّا، قطّع مرة ثانية، خطوة يمين، ارفع ركبتك الشمال واركل لقدام، وبعدين ادقّها بالأرض بقوة. إيديك لفوق ماسك الصف مثل الشبح، وكل ١٢ عدّة صح ورا بعض الإيقاع بيسرع لحاله.",
-    cycleSec: 2.7,
+    setup: "المرحلة الأولى والأسهل. حط الجوال قدامك وخلي رجليك يبينوا منيح. الشمالية ست عدّات: ١ قطّع شمالك قدام يمينك، ٢ خطوة يمين لبرّا، ٣ قطّع شمالك قدام يمينك مرة ثانية، ٤ خطوة يمين لبرّا، ٥ ارفع ركبتك الشمال واركل لقدام، ٦ ادقّها بالأرض بقوة. إيديك لفوق ماسك الصف مثل الشبح، والصف بيتحرك على جنب مع كل دورة.",
+    cycleSec: 3.6,
     targets: [24, 36, 48],
     unit: "خطوة صح",
-    level: "أساسي",
+    level: "مرحلة ١",
   },
   {
     id: "dabke-stomp",
-    name: "دبكة الدقّة",
+    name: "المرحلة ٢ · الشعراوية",
     section: "dabke",
     kind: "steps",
-    tagline: "رفعة عالية ودقّة قوية، إيقاع أسرع",
-    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية"],
-    setup: "نفس الست عدّات، بس الرفعة أعلى والدقّة أقوى والإيقاع أسرع. ركّز على العدّة الخامسة: ركبة عالية وركلة واضحة، والسادسة دقّة تهز الأرض.",
-    cycleSec: 2.2,
+    tagline: "نفس الست عدّات بدقّات أقوى ورفعة أعلى، مثل الشعراوية",
+    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
+    setup: "المرحلة الثانية: الشعراوية معروفة بخطواتها ودقّاتها القوية. نفس ست عدّات الشمالية، بس الرفعة أعلى والدقّة أقوى والإيقاع أسرع شوي. ركّز على العدّة الخامسة: ركبة عالية وركلة واضحة، والسادسة دقّة تهز الأرض وجسمك ينزل معها.",
+    cycleSec: 2.9,
     targets: [36, 48, 60],
     unit: "دقّة صح",
-    level: "متقدم",
+    level: "مرحلة ٢",
   },
   {
     id: "dabke-pro",
-    name: "دبكة وحش",
+    name: "المرحلة ٣ · الغزل",
     section: "dabke",
     kind: "steps",
-    tagline: "إيقاع سريع ودقّات قوية، للوحوش بس",
+    tagline: "ست عدّات وبعدها ثلاث دقّات قوية بالرجل اليمين، علامة الغزل",
     corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
-    setup: "مستوى اللويح: ست عدّات سريعة، قفزة خفيفة مع كل عدّة، رفعة عالية ودقّة وحشية. حافظ على سلسلتك عشان الإيقاع يضل يسرع وما يوقف.",
-    cycleSec: 1.8,
+    setup: "المرحلة الثالثة: الغزل مميزة بثلاث دقّات قوية بالرجل اليمين. اعمل الست عدّات مثل ما تعلمت، وبعدها ثلاث عدّات زيادة: ارفع يمينك وادقّها، ارفع وادقّ، ارفع وادقّ أقوى وحدة. تسع عدّات بالدورة، ونيفاليا بتقيّم كل عدّة لحالها.",
+    cycleSec: 4.2,
+    targets: [36, 54, 72],
+    unit: "دقّة صح",
+    level: "مرحلة ٣",
+  },
+  {
+    id: "dabke-farah",
+    name: "المرحلة ٤ · الفره",
+    section: "dabke",
+    kind: "steps",
+    tagline: "أسرع مرحلة: ست عدّات نشيطة بقفزة خفيفة، بدها لياقة",
+    corrects: ["رجل غلط", "تأخير عن الإيقاع", "رفعة واطية", "قوة الدقّة"],
+    setup: "المرحلة الرابعة: الفره من أنشط أنواع الدبكة وبدها لياقة عالية. ست عدّات سريعة، قفزة خفيفة مع كل عدّة، رفعة عالية ودقّة قوية. حافظ على سلسلتك عشان الإيقاع يضل يسرع وما يوقف، وإذا تعبت ارجع لمرحلة أهدى.",
+    cycleSec: 2.1,
     targets: [48, 60, 72],
     unit: "دقّة صح",
-    level: "وحش",
+    level: "مرحلة ٤",
   },
 ];
 
@@ -166,6 +180,27 @@ const TEACH_LINES: Record<string, string[]> = {
     "هسا شوف الست عدّات ورا بعض بسرعة طبيعية: تقطيع، خطوة، تقطيع، خطوة، رفعة، دقّة. إيديك لفوق ماسك الصف، وما تنزّلهم أبدًا طول ما انت بتدبك.",
     "آخر مرة ببطء عشان تثبت براسك، وبعدها دورك بسرعة طبيعية مع الشبح. إذا غلطت بعدّة، لا توقف، كمّل مع الإيقاع وارجع ادخل بالعدّة اللي بعدها.",
   ],
+  "dabke-stomp": [
+    "هاي المرحلة الثانية: الشعراوية. نفس ست عدّات الشمالية اللي تعلمتها، بس هون الدقّة أقوى والخطوة أثقل، لأن الشعراوية معروفة بقوة دقّاتها.",
+    "العدّات من واحد لأربعة مثل قبل: تقطيعة شمال، خطوة يمين، تقطيعة، خطوة. بس انزل بجسمك شوي مع كل تقطيعة عشان تحس بثقل الخطوة.",
+    "العدّة الخامسة: ارفع ركبتك الشمال أعلى من قبل واركل لقدام بوضوح. الرفعة الواطية بالشعراوية بتنحسب غلط.",
+    "العدّة السادسة هي قلب الشعراوية: ادقّ رجلك بالأرض بقوة وخلي جسمك ينزل مع الدقّة. الصوت لازم ينسمع.",
+    "هسا دورك بسرعة طبيعية مع الشبح. ست عدّات، رفعة عالية، ودقّة قوية كل دورة. أنا براقب كل عدّة وبصححك.",
+  ],
+  "dabke-pro": [
+    "هاي المرحلة الثالثة: الغزل. علامتها المشهورة ثلاث دقّات قوية بالرجل اليمين، وهي من أصعب ما يميزها عن غيرها.",
+    "أول ست عدّات مثل الشمالية والشعراوية: تقطيعة، خطوة، تقطيعة، خطوة، رفعة شمال، دقّة شمال. لا تستعجل، خلّيها نظيفة.",
+    "بعد الدقّة الشمال بيجي توقيع الغزل: ارفع رجلك اليمين وادقّها بالأرض بقوة. هاي الدقّة اليمين الأولى.",
+    "ارفع يمينك مرة ثانية وادقّها، وبعدين مرة ثالثة أقوى وحدة. ثلاث دقّات يمين ورا بعض على الإيقاع، بدون ما تخرب وقفتك.",
+    "تسع عدّات بالدورة كاملة. هسا دورك مع الشبح بسرعة طبيعية، وأنا بعدّ معك عدّة عدّة وبصحح أي رجل غلط.",
+  ],
+  "dabke-farah": [
+    "هاي المرحلة الرابعة والأخيرة: الفره. من أنشط أنواع الدبكة وبدها لياقة عالية، فخد نفس وخلّيك خفيف على رجليك.",
+    "ست عدّات مثل ما تعلمت، بس أسرع وبقفزة خفيفة مع كل عدّة. جسمك بيطلع وبينزل مع الإيقاع مثل النابض.",
+    "الرفعة عالية والدقّة قوية، وإيديك لفوق ماسك الصف طول الوقت. ما تنزّل إيديك حتى لو تعبت.",
+    "إذا حسيت الإيقاع سريع عليك، لا توقف فجأة: خفف القفزة وكمل الخطوات، وبعدين ارجع للسرعة. أنا معك وبصححك.",
+    "هسا دورك مع الشبح. ورجيني لياقة الفره، وخلّي سلسلتك طويلة عشان الإيقاع يضل يسرع.",
+  ],
 };
 
 const DABKE_TEACH = TEACH_LINES.dabke ?? [];
@@ -192,7 +227,7 @@ function unlockVoice() {
     const Ctx = window.AudioContext || (window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
     if (Ctx) { const ctx = new Ctx(); void ctx.resume().catch(() => undefined); }
     if (voiceUnlocked) return;
-    const url = clipByKey.get("يلا، ابدأ!");
+    const url = clipUrl("يلا، ابدأ!");
     if (!url) return;
     const gen = ++clipGeneration;
     currentClip.src = url;
@@ -203,13 +238,13 @@ function unlockVoice() {
       currentClip.pause(); currentClip.currentTime = 0; currentClip.muted = false; currentClip.volume = 1;
     }).catch(() => { if (currentClip) currentClip.muted = false; });
     for (const k of ["ممتاز!","هيك الصح!","قوي!","كمّل هيك!","وحش!"]) {
-      const u = clipByKey.get(k); if (u) { const a = new Audio(u); a.preload = "auto"; }
+      const u = clipUrl(k); if (u) { const a = new Audio(u); a.preload = "auto"; }
     }
   } catch { /* ignore */ }
 }
 
 function clipKeyFor(text: string): string | null {
-  if (clipByKey.has(text)) return text;
+  if (hasClip(text)) return text;
   const praise = text.match(/^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)\s*\d+/);
   if (praise?.[1]) return praise[1];
   if (/^ثابت!/.test(text)) return "ثابت!";
@@ -238,7 +273,7 @@ function playNextVoice() {
   };
   try {
     const key = clipKeyFor(item.text);
-    const url = key ? clipByKey.get(key) : undefined;
+    const url = key ? clipUrl(key) : undefined;
     if (url) {
       if (!currentClip) currentClip = new Audio();
       const clip = currentClip;
@@ -254,20 +289,20 @@ function playNextVoice() {
     }
     const synth = window.speechSynthesis;
     if (!synth) { done(); return; }
-    const spoken = item.text
+    const spoken = (prefs.lang === "en" ? translateText(item.text) : item.text)
       .replace(/هسا/g, "الآن").replace(/هيك/g, "هكذا").replace(/عشان/g, "حتى")
       .replace(/ما عم/g, "لا").replace(/بدك/g, "تريد").replace(/يلا/g, "هيا")
       .replace(/شوي/g, "قليلًا").replace(/كتير/g, "كثيرًا").replace(/منيح/g, "جيد")
       .replace(/رجليك/g, "قدميك").replace(/رجلك/g, "قدمك").replace(/إيديك/g, "يديك")
       .replace(/شوف/g, "انظر إلى");
     const u = new SpeechSynthesisUtterance(spoken);
-    u.lang = "ar-SA";
+    u.lang = prefs.lang === "en" ? "en-US" : "ar-SA";
     u.rate = 0.98;
-    const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith("ar"));
+    const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith(prefs.lang));
+    // Female fallback only: Nivalia never speaks with a male voice.
     const best =
-      voices.find((v) => /majed|maged|tarik|tariq|laila|layla|salma|amira|enhanced|premium/i.test(v.name)) ??
-      voices.find((v) => v.lang.toLowerCase() === "ar-sa") ??
-      voices[0];
+      voices.find((v) => /laila|layla|salma|amira|female|samantha|zira|aria|jenny|google uk english female/i.test(v.name)) ??
+      voices.find((v) => !/majed|maged|tarik|tariq|male|david|daniel|alex/i.test(v.name));
     if (best) u.voice = best;
     u.onend = done;
     u.onerror = done;
@@ -393,6 +428,8 @@ function autoGraphics(): GraphicsLevel {
 
 export function App() {
   const [screen, setScreen] = useState<Screen>({ name: "page", page: "home" });
+  const [, setPrefsTick] = useState(0);
+  useEffect(() => { loadLocalPrefs(); startDomTranslation(); }, []);
   const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
     try {
       const saved = localStorage.getItem("ghost-graphics");
@@ -443,16 +480,33 @@ export function App() {
     enabled: signedIn,
   });
   const saveSettings = useMutation({
-    mutationFn: (g: GraphicsLevel) => api.saveSettings({ graphics: g, token: authToken }),
+    mutationFn: (args: { graphics?: GraphicsLevel; lang?: Lang; theme?: Theme; voice?: VoiceKind }) =>
+      api.saveSettings({ ...args, token: authToken }),
   });
   useEffect(() => {
-    const saved = settingsQuery.data?.graphics;
-    if (saved) setGraphics(saved);
+    const d = settingsQuery.data;
+    if (!d) return;
+    if (d.graphics) setGraphics(d.graphics);
+    let changed = false;
+    if (d.lang && d.lang !== prefs.lang) { prefs.lang = d.lang; changed = true; }
+    if (d.theme && d.theme !== prefs.theme) { prefs.theme = d.theme; changed = true; }
+    if (d.voice && d.voice !== prefs.voice) { prefs.voice = d.voice; changed = true; }
+    if (changed) {
+      saveLocalPrefs(); applyPrefsToDocument(); startDomTranslation(); setPrefsTick((n) => n + 1);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsQuery.data?.graphics]);
+  }, [settingsQuery.data]);
   const changeGraphics = (g: GraphicsLevel) => {
     setGraphics(g);
-    saveSettings.mutate(g);
+    if (signedIn) saveSettings.mutate({ graphics: g });
+  };
+  const changePrefs = (part: { lang?: Lang; theme?: Theme; voice?: VoiceKind }) => {
+    Object.assign(prefs, part);
+    saveLocalPrefs();
+    applyPrefsToDocument();
+    startDomTranslation();
+    setPrefsTick((n) => n + 1);
+    if (signedIn) saveSettings.mutate(part);
   };
   const sessions = useQuery({
     queryKey: ["sessions", authToken],
@@ -532,6 +586,7 @@ export function App() {
           loading={sessions.isPending}
           graphics={graphics}
           onGraphics={changeGraphics}
+          onPrefs={changePrefs}
           user={user}
           signedIn={signedIn}
           authToken={authToken}
@@ -678,6 +733,9 @@ function Auth({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [pendingGoogle, setPendingGoogle] = useState<{ credential: string; email: string; name: string } | null>(null);
+  const [googlePassword, setGooglePassword] = useState("");
+  const [googleConfirm, setGoogleConfirm] = useState("");
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -702,6 +760,10 @@ function Auth({
               ? await api.googleRegister({ credential: response.credential })
               : await api.googleLogin({ credential: response.credential });
             if (res.ok && res.token && res.user) onSignIn(res.token, res.user);
+            else if (res.needPassword) {
+              setPendingGoogle({ credential: response.credential, email: res.email ?? "", name: res.name ?? "" });
+              if (res.error) setError(res.error);
+            }
             else if (res.ok) { setTab("login"); setNotice(res.message ?? "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك."); }
             else setError(res.error ?? "ما قدرنا ندخّلك بجيميل، جرّب مرة ثانية");
           } catch {
@@ -719,7 +781,7 @@ function Auth({
         text: tab === "register" ? "signup_with" : "continue_with",
         shape: "pill",
         logo_alignment: "left",
-        locale: "ar",
+        locale: prefs.lang,
         width: Math.min(360, Math.max(260, googleButtonRef.current.clientWidth || 320)),
       });
     };
@@ -838,6 +900,40 @@ function Auth({
         {!GOOGLE_CLIENT_ID && <p className="mt-3 text-xs font-bold text-amber-300">الزر جاهز بالكود، وبينتظر ربط حساب Google من الإدارة عشان يشتغل فعليًا.</p>}
       </section>
 
+      {pendingGoogle && (
+        <form
+          className="glass-card mt-4 flex flex-col gap-3 rounded-3xl p-5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            if (googlePassword.length < 6) { setError("كلمة المرور لازم تكون 6 حروف على الأقل"); return; }
+            if (googlePassword !== googleConfirm) { setError("كلمة المرور وتأكيدها مش متطابقين"); return; }
+            setGoogleBusy(true);
+            try {
+              const res = await api.googleRegister({ credential: pendingGoogle.credential, password: googlePassword, confirmPassword: googleConfirm });
+              if (res.ok) {
+                setPendingGoogle(null); setGooglePassword(""); setGoogleConfirm("");
+                setTab("login");
+                setNotice(res.message ?? "انعمل حسابك في نيفاليا بنجاح. هسا سجّل دخولك.");
+              } else setError(res.error ?? "ما قدرنا نكمل إنشاء الحساب، جرّب مرة ثانية");
+            } catch { setError("ما قدرنا نوصل للخادم، تأكد من الإنترنت وجرّب مرة ثانية"); }
+            finally { setGoogleBusy(false); }
+          }}
+        >
+          <h2 className="text-lg font-black">حط كلمة مرور لحسابك بنيفاليا</h2>
+          <p className="text-sm text-[var(--dim)]">
+            اخترت جيميلك <span dir="ltr" className="font-black">{pendingGoogle.email}</span>. ضل خطوة وحدة: عيّن كلمة مرور للمنصة عشان تقدر تدخل فيها كمان، وبعدها بيكمل إنشاء حسابك.
+          </p>
+          <label className="text-sm font-bold" htmlFor="google-password">كلمة مرور المنصة</label>
+          <input id="google-password" className={inputCls} dir="ltr" type="password" value={googlePassword} onChange={(e) => setGooglePassword(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+          <label className="text-sm font-bold" htmlFor="google-confirm">تأكيد كلمة المرور</label>
+          <input id="google-confirm" className={inputCls} dir="ltr" type="password" value={googleConfirm} onChange={(e) => setGoogleConfirm(e.target.value)} placeholder="••••••••" autoComplete="new-password" />
+          <button type="submit" disabled={googleBusy} className="btn-primary rounded-full px-5 py-4 font-black text-[var(--on-accent)] disabled:opacity-60" aria-label="إتمام إنشاء الحساب بكلمة المرور">
+            {googleBusy ? "لحظة…" : "تمام، كمّل إنشاء حسابي"}
+          </button>
+        </form>
+      )}
+
       <div className="mt-5 flex items-center gap-3 text-xs font-black text-[var(--dim)]" aria-hidden="true">
         <span className="h-px flex-1 bg-[var(--border)]" /> أو سجّل يدويًا <span className="h-px flex-1 bg-[var(--border)]" />
       </div>
@@ -927,6 +1023,7 @@ function Home({
   loading,
   graphics,
   onGraphics,
+  onPrefs,
   user,
   signedIn,
   authToken,
@@ -940,6 +1037,7 @@ function Home({
   loading: boolean;
   graphics: GraphicsLevel;
   onGraphics: (g: GraphicsLevel) => void;
+  onPrefs: (part: { lang?: Lang; theme?: Theme; voice?: VoiceKind }) => void;
   user: AccountUser | null;
   signedIn: boolean;
   authToken: string | null;
@@ -948,6 +1046,7 @@ function Home({
   onSignOut: () => void;
   onPick: (e: Exercise) => void;
 }) {
+  const [lockMsg, setLockMsg] = useState<string | null>(null);
   const [supportName, setSupportName] = useState("");
   const [supportTopic, setSupportTopic] = useState("مشكلة بالكاميرا أو الصوت");
   const [supportMessage, setSupportMessage] = useState("");
@@ -964,11 +1063,19 @@ function Home({
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {EXERCISES.filter((e) => e.section === section).map((e) => {
           const best = data?.bestByExercise[e.id];
+          const dabkeOrder = ["dabke-basic", "dabke-stomp", "dabke-pro", "dabke-farah"];
+          const stageIdx = dabkeOrder.indexOf(e.id);
+          const prevId = stageIdx > 0 ? dabkeOrder[stageIdx - 1] : null;
+          const prevBest = prevId ? data?.bestByExercise[prevId] : null;
+          const locked = !!prevId && signedIn && (prevBest == null || prevBest < 70);
+          const prevName = prevId ? EXERCISES.find((x) => x.id === prevId)?.name : "";
           return (
             <button
               key={e.id}
               type="button"
-              onClick={() => onPick(e)}
+              onClick={() => locked
+                ? setLockMsg(`هاي المرحلة مقفولة هسا. اخلص ${prevName} بإتقان ٧٠٪ على الأقل وبتفتح لحالها. إتقانك الحالي فيها ${prevBest ?? 0}٪.`)
+                : onPick(e)}
               aria-label={`ابدأ تدريب ${e.name}`}
               className="sport-card card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start"
             >
@@ -985,6 +1092,7 @@ function Home({
                     </span>
                   )}
                   {!signedIn && <span className="rounded-full border border-amber-300/40 bg-amber-400/10 px-2 py-0.5 text-xs font-black text-amber-200">🔒 للمسجلين</span>}
+                  {locked && <span className="rounded-full border border-amber-300/40 bg-amber-400/10 px-2 py-0.5 text-xs font-black text-amber-200">🔒 مقفولة</span>}
                 </span>
                 <span className="mt-1 block text-sm text-[var(--dim)]">{e.tagline}</span>
                 <span className="mt-2 block text-xs text-[var(--accent)]">
@@ -997,7 +1105,9 @@ function Home({
                   />
                 </span>
                 <span className="mt-1 block text-[11px] font-bold text-[var(--dim)]">
-                  {!signedIn
+                  {locked
+                    ? `افتحها بإتقان ٧٠٪ في المرحلة اللي قبلها (حاليًا ${prevBest ?? 0}٪)`
+                    : !signedIn
                     ? "تصفّحها هسا، وسجّل عشان تبدأ وتشغّل الكاميرا"
                     : best != null
                       ? `إتقانك ${best}٪ — الشبح ${best >= 80 ? "قرب يختفي" : "لسا ظاهر معك"}`
@@ -1224,6 +1334,37 @@ function Home({
         )}
       </div>
       )}
+      {(page === "home" || page === "account") && (
+      <div className="glass-card mt-6 rounded-3xl p-4">
+        <h2 className="font-black">اللغة والمظهر والصوت</h2>
+        <p className="mt-0.5 text-xs text-[var(--dim)]">إعداداتك بتنحفظ بحسابك وبتتطبق على أي جهاز بتسجل دخولك منه.</p>
+        {([
+          ["لغة المنصة", [["ar", "العربية"], ["en", "الإنجليزية"]], prefs.lang, (v: string) => onPrefs({ lang: v as Lang })],
+          ["مظهر المنصة", [["dark", "داكن"], ["light", "فاتح"]], prefs.theme, (v: string) => onPrefs({ theme: v as Theme })],
+          ["صوت نيفاليا", [["woman", "صوت امرأة"], ["girl", "صوت بنت"]], prefs.voice, (v: string) => onPrefs({ voice: v as VoiceKind })],
+        ] as Array<[string, Array<[string, string]>, string, (v: string) => void]>).map(([title, options, current, apply]) => (
+          <div key={title} className="mt-4">
+            <p className="text-sm font-black">{title}</p>
+            <div className="mt-2 flex w-full gap-1.5" role="group" aria-label={title}>
+              {options.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={current === value}
+                  aria-label={label}
+                  onClick={() => apply(value)}
+                  className={`flex-1 whitespace-nowrap rounded-full px-3.5 py-2.5 text-sm font-black ${
+                    current === value ? "btn-primary text-[var(--on-accent)]" : "border border-[var(--border)] text-[var(--dim)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      )}
       {page === "account" && signedIn && (
       <div className="glass-card mt-6 rounded-3xl p-4">
         <div className="flex flex-col gap-3">
@@ -1259,6 +1400,9 @@ function Home({
           </div>
         </div>
       </div>
+      )}
+      {lockMsg && (page === "home" || page === "sports") && (
+        <p role="alert" className="mt-6 rounded-3xl border border-amber-300/40 bg-amber-400/10 px-5 py-4 text-center text-sm font-black leading-relaxed text-amber-100">{lockMsg}</p>
       )}
       {(page === "home" || page === "sports") && (<>
       {sectionBlock("gym", "الجيم", "تمارين بيت أساسية بعدّ تكرارات وتصحيح ظهر وركب وكوع.")}
@@ -1301,7 +1445,7 @@ function Home({
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-[var(--dim)]">
-                    {new Date(s.createdAt).toLocaleString("ar", {
+                    {new Date(s.createdAt).toLocaleString(prefs.lang === "en" ? "en" : "ar", {
                       day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
                     })}
                     {" · "}{s.reps} تكرار/خطوة
@@ -1588,6 +1732,7 @@ interface EngineState {
   stepQualitySum: number;
   stepBestLift: number;
   stepFirstLiftFrac: number;
+  stepLiftSeen: boolean;
   lastImpactCycle: number;
   lastImpactSide: "right" | "left" | null;
   startedAt: number;
@@ -1619,6 +1764,7 @@ function freshEngine(tempoFactor = 1): EngineState {
     stepQualitySum: 0,
     stepBestLift: 0,
     stepFirstLiftFrac: -1,
+    stepLiftSeen: false,
     lastImpactCycle: -9,
     lastImpactSide: null,
     startedAt: performance.now(),
@@ -1686,7 +1832,7 @@ function Stage({
 
   const [paused, setPaused] = useState(false);
   const isDabke = exercise.kind === "steps";
-  const teachLines = TEACH_LINES[isDabke ? "dabke" : exercise.id] ?? DABKE_TEACH;
+  const teachLines = TEACH_LINES[exercise.id] ?? (isDabke ? DABKE_TEACH : []);
   const [started, setStarted] = useState(false);
   const startedRef = useRef(false);
   const [teaching, setTeaching] = useState(mode === "demo");
@@ -1956,7 +2102,7 @@ function Stage({
         const step = Math.floor(teachTRef.current);
         const phaseFrac = teachTRef.current - step;
         const move = Math.max(0, Math.min(1, (phaseFrac - 0.45) / 0.55));
-        if (isDabke) {
+        if (isDabke && exercise.id === "dabke-basic") {
           // Map teach phases to ghost cycles so words and legs match:
           // 0 lift R, 1 stomp R, 2 lift L, 3 stomp L, 4 arms hold,
           // 5-7 alternating steps.
@@ -1966,6 +2112,8 @@ function Stage({
           ];
           const seg = map[Math.min(step, map.length - 1)] ?? [0, 0];
           ghostCycleRef.current = seg[0] + (seg[1] - seg[0]) * move;
+        } else if (isDabke) {
+          ghostCycleRef.current = (step + move) / 3;
         } else {
           ghostCycleRef.current = teachTRef.current / 2;
         }
@@ -2418,25 +2566,25 @@ function Stage({
       return;
     }
     const rec = new Ctor();
-    rec.lang = "ar-SA";
+    rec.lang = prefs.lang === "en" ? "en-US" : "ar-SA";
     rec.continuous = true;
     rec.interimResults = false;
     rec.onresult = (e) => {
       const lastResult = e.results[e.results.length - 1];
       const transcript = lastResult?.[0]?.transcript ?? "";
       const eng = engineRef.current;
-      if (/خلصت|إنهاء|انهاء|خلاص/.test(transcript)) finishRef.current();
-      else if (/أعد|عيد|من الأول|من الاول/.test(transcript)) restart();
-      else if (/أبطأ|ابطأ|بطيء|على مهلك/.test(transcript)) {
+      if (/خلصت|إنهاء|انهاء|خلاص|done|finish|stop session/i.test(transcript)) finishRef.current();
+      else if (/أعد|عيد|من الأول|من الاول|restart|again/i.test(transcript)) restart();
+      else if (/أبطأ|ابطأ|بطيء|على مهلك|slower/i.test(transcript)) {
         eng.tempoFactor = Math.min(2, eng.tempoFactor * 1.3);
         setHud((h) => ({ ...h, feedback: "أبطأ، على مهلك", feedbackKind: "info" }));
-      } else if (/أسرع|اسرع/.test(transcript)) {
+      } else if (/أسرع|اسرع|faster/i.test(transcript)) {
         eng.tempoFactor = Math.max(0.5, eng.tempoFactor / 1.3);
         setHud((h) => ({ ...h, feedback: "أسرع! يلا", feedbackKind: "info" }));
-      } else if (/استراحة|وقف/.test(transcript)) {
+      } else if (/استراحة|وقف|pause|stop/i.test(transcript)) {
         pausedRef.current = true;
         setPaused(true);
-      } else if (/كمل|كمّل|تابع|يلا/.test(transcript)) {
+      } else if (/كمل|كمّل|تابع|يلا|continue|resume|go/i.test(transcript)) {
         pausedRef.current = false;
         setPaused(false);
       }
@@ -3080,10 +3228,12 @@ function evaluate(
   } else if (exercise.kind === "steps") {
     // Real dabke 6-count: 1 cross left in front · 2 step right to the side ·
     // 3 cross left in front again · 4 step right · 5 lift/kick left · 6 stomp.
-    const countIndex = Math.floor(eng.cycle * 6);
-    const count = ((countIndex % 6) + 6) % 6; // 0..5
-    const stepFrac = eng.cycle * 6 - countIndex;
-    expectedSide = count === 1 || count === 3 ? "right" : "left";
+    // Ghazal (stage 3) = 6 basic counts + 3 strong right stomps = 9.
+    const countsPer = exercise.id === "dabke-pro" ? 9 : 6;
+    const countIndex = Math.floor(eng.cycle * countsPer);
+    const count = ((countIndex % countsPer) + countsPer) % countsPer;
+    const stepFrac = eng.cycle * countsPer - countIndex;
+    expectedSide = count === 1 || count === 3 || count >= 6 ? "right" : "left";
     const ankleL = p(LM.ankleL);
     const ankleR = p(LM.ankleR);
     const bodyH = Math.max(0.25, ankleMid.y - shoulderMid.y);
@@ -3100,6 +3250,7 @@ function evaluate(
     const rightLifted = liftDiff > liftThreshold;
     const crossed = ankleL.x > ankleR.x - 0.01;
     const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.16;
+    if (count >= 6 && rightLifted) eng.stepLiftSeen = true;
     const countDone =
       count === 0 || count === 2
         ? crossed
@@ -3107,9 +3258,12 @@ function evaluate(
           ? stanceWide
           : count === 4
             ? leftLifted
-            : !leftLifted && ankleL.y > ankleR.y - liftThreshold; // stomp landed
+            : count === 5
+              ? !leftLifted && ankleL.y > ankleR.y - liftThreshold // left stomp landed
+              : eng.stepLiftSeen && !rightLifted && ankleR.y > ankleL.y - liftThreshold; // right stomp landed
     const wrongFoot =
-      (count === 4 && rightLifted) || ((count === 0 || count === 2) && rightLifted);
+      (count === 4 && rightLifted) || ((count === 0 || count === 2) && rightLifted) ||
+      (count >= 6 && leftLifted && !rightLifted);
 
     if (countIndex !== eng.lastStepIndex) {
       if (eng.lastStepIndex >= 0) {
@@ -3139,7 +3293,7 @@ function evaluate(
           }
         } else {
           eng.streak = 0;
-          const prevCount = ((eng.lastStepIndex % 6) + 6) % 6;
+          const prevCount = ((eng.lastStepIndex % countsPer) + countsPer) % countsPer;
           if (eng.stepWrongFoot) {
             hooks.noteError("رجل غلط! الرجل الثانية، ركّز مع الشبح");
           } else if (prevCount === 0 || prevCount === 2) {
@@ -3152,6 +3306,8 @@ function evaluate(
             );
           } else if (prevCount === 5) {
             hooks.noteError("ادقّ رجلك بالأرض بقوة، هاي الدقّة");
+          } else if (prevCount >= 6) {
+            hooks.noteError("دقّات الغزل باليمين: ارفع يمينك وادقّها بقوة ثلاث مرات");
           } else {
             hooks.noteError("تأخرت! ارفع رجلك مع النبضة وادقّ بالأرض");
           }
@@ -3164,6 +3320,7 @@ function evaluate(
       eng.stepWrongFoot = false;
       eng.stepBestLift = 0;
       eng.stepFirstLiftFrac = -1;
+      eng.stepLiftSeen = false;
     }
     if (countDone) {
       if (!eng.stepGood) eng.stepFirstLiftFrac = stepFrac;

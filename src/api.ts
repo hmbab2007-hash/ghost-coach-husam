@@ -4,7 +4,7 @@
 // server-verified session the platform cannot be used at all.
 export type SessionRow = { id:number; exerciseId:string; exerciseName:string; mode:"camera"|"demo"|"test"; reps:number; score:number; errors:string[]; durationSec:number; createdAt:string };
 export type AuthUser = { email:string; name:string; birthdate:string };
-export type AuthResult = { ok:boolean; error:string|null; token:string|null; user:AuthUser|null; message?:string };
+export type AuthResult = { ok:boolean; error:string|null; token:string|null; user:AuthUser|null; message?:string; needPassword?:boolean; email?:string; name?:string };
 export type ApiResponse<T,K extends keyof T> = T[K] extends (...args:any[])=>any ? Awaited<ReturnType<T[K]>> : never;
 export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string|undefined) || "";
 const API_URL =
@@ -25,13 +25,13 @@ export const api={
  saveSession(args:Omit<SessionRow,"id"|"createdAt">&{token?:string|null}){
   return remote<{id:number}>("saveSession",args);
  },
- getSettings(args:{token?:string|null}={}){return remote<{graphics:"smooth"|"medium"|"strong"|null}>("getSettings",args);},
- saveSettings(args:{graphics:"smooth"|"medium"|"strong";token?:string|null}){return remote<{ok:boolean}>("saveSettings",args);},
+ getSettings(args:{token?:string|null}={}){return remote<{graphics:"smooth"|"medium"|"strong"|null;lang:"ar"|"en"|null;theme:"dark"|"light"|null;voice:"woman"|"girl"|null}>("getSettings",args);},
+ saveSettings(args:{graphics?:"smooth"|"medium"|"strong";lang?:"ar"|"en";theme?:"dark"|"light";voice?:"woman"|"girl";token?:string|null}){return remote<{ok:boolean}>("saveSettings",args);},
  async register(args:{email:string;password:string;name:string;birthdate:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("register",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية",token:null,user:null};}
  },
- async googleRegister(args:{credential:string}):Promise<AuthResult>{
+ async googleRegister(args:{credential:string;password?:string;confirmPassword?:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("googleRegister",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم التحقق من جيميل، جرّب مرة ثانية",token:null,user:null};}
  },

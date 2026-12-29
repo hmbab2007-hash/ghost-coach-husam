@@ -310,14 +310,24 @@ const DABKE_KEYS: Pt[][] = [
   dabkePose({ [LM.kneeL]: [0.44, 0.72], [LM.ankleL]: [0.42, 0.94], [LM.kneeR]: [0.58, 0.72], [LM.ankleR]: [0.6, 0.93] }, 0.02, 0.008),
 ];
 
-function dabkeGhostAt(cycle: number, intensity: number): Pt[] {
+// Ghazal: 6 basic counts + 3 strong right stomps (lift right, stomp right x3)
+const GHAZAL_KEYS: Pt[][] = [
+  ...DABKE_KEYS,
+  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.66, 0.52], [LM.ankleR]: [0.68, 0.74] }, -0.012, 0.01),
+  dabkePose({ [LM.kneeL]: [0.44, 0.72], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.64, 0.72], [LM.ankleR]: [0.66, 0.94] }, 0.02, 0.012),
+  dabkePose({ [LM.kneeL]: [0.44, 0.7], [LM.ankleL]: [0.42, 0.93], [LM.kneeR]: [0.66, 0.5], [LM.ankleR]: [0.68, 0.72] }, -0.014, 0.01),
+];
+
+function dabkeGhostAt(cycle: number, intensity: number, ghazal = false): Pt[] {
+  const keys = ghazal ? GHAZAL_KEYS : DABKE_KEYS;
+  const counts = keys.length;
   const pos = ((cycle % 1) + 1) % 1;
-  const seg = pos * 6;
-  const i = Math.floor(seg) % 6;
+  const seg = pos * counts;
+  const i = Math.floor(seg) % counts;
   const frac = seg - Math.floor(seg);
   const eased = frac * frac * (3 - 2 * frac);
-  const a = DABKE_KEYS[i] ?? DABKE_KEYS[0];
-  const b = DABKE_KEYS[(i + 1) % 6] ?? DABKE_KEYS[0];
+  const a = keys[i] ?? keys[0];
+  const b = keys[(i + 1) % counts] ?? keys[0];
   if (!a || !b) return poseFrom(STAND);
   const pose = lerpPose(a, b, eased);
   // Hop bounce on every count; arms pump holding the line.
@@ -337,8 +347,8 @@ function dabkeGhostAt(cycle: number, intensity: number): Pt[] {
 /** Ghost pose at cycle position `cycle` (float; 1.0 = one full rep/step pair). */
 export function ghostPoseAt(exerciseId: string, cycle: number): Pt[] {
   if (exerciseId.startsWith("dabke")) {
-    const intensity = exerciseId === "dabke-basic" ? 0.8 : exerciseId === "dabke-stomp" ? 1.1 : 1.35;
-    return dabkeGhostAt(cycle, intensity);
+    const intensity = exerciseId === "dabke-basic" ? 0.8 : exerciseId === "dabke-stomp" ? 1.1 : exerciseId === "dabke-pro" ? 1.2 : 1.45;
+    return dabkeGhostAt(cycle, intensity, exerciseId === "dabke-pro");
   }
   const move = GHOST_MOVES[exerciseId] ?? GHOST_MOVES.squat;
   if (!move) return poseFrom(STAND);

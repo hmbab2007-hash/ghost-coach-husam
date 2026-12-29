@@ -355,3 +355,82 @@ body {
   .page-enter { animation:none; }
   .bottom-nav-item, .sport-card::before { transition:none; }
 }
+
+/* ---- Liquid Glass (iOS-style) + light theme ---- */
+:root {
+  --glass-bg: linear-gradient(155deg, rgba(255,255,255,.14), rgba(255,255,255,.04) 42%, rgba(255,255,255,.08));
+  --glass-border: rgba(207,250,254,.28);
+  --glass-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.08), inset 1px 0 0 rgba(255,255,255,.12), 0 18px 44px rgba(0,0,0,.38);
+}
+.glass-card, .platform-topbar, .platform-bottom-nav, .page-hero, .footer-link, .topbar-account {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px) saturate(1.7);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+}
+.glass-card { position: relative; }
+.glass-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255,255,255,.20), transparent 34%, transparent 68%, rgba(255,255,255,.10));
+  mix-blend-mode: screen;
+}
+.btn-primary {
+  background: linear-gradient(120deg, rgba(103,232,249,.95), rgba(45,212,191,.92) 55%, rgba(52,211,153,.95));
+  border: 1px solid rgba(255,255,255,.5);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -8px 18px rgba(3,34,43,.18), 0 12px 32px rgba(34,211,238,.38);
+  backdrop-filter: blur(10px) saturate(1.6);
+  -webkit-backdrop-filter: blur(10px) saturate(1.6);
+}
+.bottom-nav-item.is-active {
+  background: linear-gradient(140deg, rgba(255,255,255,.95), rgba(165,243,252,.9) 55%, rgba(110,231,183,.92));
+  box-shadow: inset 0 1px 0 #fff, inset 0 -6px 14px rgba(3,34,43,.16), 0 10px 26px rgba(34,211,238,.4);
+}
+[data-graphics="smooth"] .glass-card, [data-graphics="smooth"] .platform-topbar,
+[data-graphics="smooth"] .platform-bottom-nav, [data-graphics="smooth"] .page-hero,
+[data-graphics="smooth"] .btn-primary { backdrop-filter: none; -webkit-backdrop-filter: none; }
+[data-graphics="smooth"] .glass-card::after { display: none; }
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef4fb;
+  --surface: #ffffff;
+  --surface2: #e3eef9;
+  --text: #0b1c2c;
+  --dim: #47617a;
+  --border: #c3d5e8;
+  --accent: #0284c7;
+  --on-accent: #ffffff;
+  --good: #059669;
+  --bad: #dc2626;
+  --warn: #b45309;
+  --glass-bg: linear-gradient(155deg, rgba(255,255,255,.78), rgba(255,255,255,.42) 45%, rgba(224,242,254,.55));
+  --glass-border: rgba(255,255,255,.85);
+  --glass-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(2,132,199,.10), 0 18px 44px rgba(2,80,140,.16);
+}
+[data-theme="light"] body, [data-theme="light"] .platform-shell {
+  background:
+    radial-gradient(ellipse 75% 34% at 88% -4%, rgba(56,189,248,.30), transparent 64%),
+    radial-gradient(ellipse 62% 30% at 4% 28%, rgba(167,139,250,.22), transparent 68%),
+    radial-gradient(ellipse 70% 34% at 50% 108%, rgba(52,211,153,.24), transparent 70%),
+    linear-gradient(180deg, #f4f9ff 0%, var(--bg) 45%, #e2eefb 100%);
+}
+[data-theme="light"] .hero-stage {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(56,189,248,.38), transparent 62%),
+    radial-gradient(ellipse 75% 45% at 50% 108%, rgba(52,211,153,.30), transparent 70%),
+    linear-gradient(180deg, #ffffff 0%, #e8f3fd 100%);
+  border-color: rgba(255,255,255,.9);
+  box-shadow: 0 24px 60px rgba(2,80,140,.18), inset 0 1px 0 #fff;
+}
+[data-theme="light"] .headline-gradient {
+  background: linear-gradient(100deg, #0b1c2c 20%, #0284c7 55%, #059669 90%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-theme="light"] .support-input { background: rgba(255,255,255,.82); }
+[data-theme="light"] .stage-glow {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(56,189,248,.22), transparent 65%),
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgba(52,211,153,.16), transparent 70%),
+    linear-gradient(180deg, #f7fbff 0%, #e6f0fa 100%);
+}
