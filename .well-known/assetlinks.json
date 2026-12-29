@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "ps.nivalia.app",
+        "sha256_cert_fingerprints": ["ED:AB:FC:0B:D5:04:9C:EC:C3:01:CD:B8:94:6C:B8:7A:24:90:31:C1:31:2A:76:40:C6:4D:B2:9B:7B:A9:BE:CE"]
+      }
+    }]
