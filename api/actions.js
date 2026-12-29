@@ -199,7 +199,7 @@ export default async function handler(req, res) {
         graphics: ["smooth", "medium", "strong"].includes(prefs.graphics) ? prefs.graphics : null,
         lang: ["ar", "en"].includes(prefs.lang) ? prefs.lang : null,
         theme: ["dark", "light"].includes(prefs.theme) ? prefs.theme : null,
-        voice: ["woman", "girl"].includes(prefs.voice) ? prefs.voice : null,
+        voice: ["man", "girl"].includes(prefs.voice) ? prefs.voice : null,
       });
     }
     if (action === "saveSettings") {
@@ -220,7 +220,7 @@ export default async function handler(req, res) {
         prefs.theme = args.theme;
       }
       if (args.voice !== undefined) {
-        if (!["woman", "girl"].includes(args.voice)) return res.status(400).json({ error: "voice" });
+        if (!["man", "girl"].includes(args.voice)) return res.status(400).json({ error: "voice" });
         prefs.voice = args.voice;
       }
       await q`INSERT INTO ghost_settings(key,value) VALUES(${key},${JSON.stringify(prefs)}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;

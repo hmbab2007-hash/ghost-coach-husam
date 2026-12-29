@@ -14,7 +14,7 @@ test("event paragraphs are 3-5 sentences with recorded female clips in both lang
     const file = manifest.ar[p];
     assert.ok(file, `no Arabic clip for: ${p}`);
     assert.ok(manifest.en[p]?.text, `no English text for: ${p}`);
-    for (const set of ["ar-woman", "ar-girl", "en-woman", "en-girl"]) {
+    for (const set of ["ar-man", "ar-girl", "en-man", "en-girl"]) {
       assert.ok(existsSync(`public/voice/${set}/${file}`), `missing ${set}/${file}`);
     }
   }

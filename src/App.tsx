@@ -299,10 +299,12 @@ function playNextVoice() {
     u.lang = prefs.lang === "en" ? "en-US" : "ar-SA";
     u.rate = 0.98;
     const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith(prefs.lang));
-    // Female fallback only: Nivalia never speaks with a male voice.
-    const best =
-      voices.find((v) => /laila|layla|salma|amira|female|samantha|zira|aria|jenny|google uk english female/i.test(v.name)) ??
-      voices.find((v) => !/majed|maged|tarik|tariq|male|david|daniel|alex/i.test(v.name));
+    // Device-voice fallback follows the chosen voice: man or girl.
+    const femaleRe = /laila|layla|salma|amira|female|samantha|zira|aria|jenny|google uk english female/i;
+    const maleRe = /majed|maged|tarik|tariq|male|david|daniel|alex|google uk english male/i;
+    const best = prefs.voice === "man"
+      ? voices.find((v) => maleRe.test(v.name)) ?? voices.find((v) => !femaleRe.test(v.name))
+      : voices.find((v) => femaleRe.test(v.name)) ?? voices.find((v) => !maleRe.test(v.name));
     if (best) u.voice = best;
     u.onend = done;
     u.onerror = done;
@@ -403,7 +405,7 @@ interface SessionResult {
   prevBest: number | null;
 }
 
-type Page = "home" | "sports" | "how" | "sessions" | "account" | "support" | "faq";
+type Page = "home" | "sports" | "how" | "sessions" | "account" | "settings" | "support" | "faq";
 type Screen =
   | { name: "page"; page: Page }
   | { name: "auth" }
@@ -1136,6 +1138,7 @@ function Home({
     account: ["حسابي وإعداداتي", "بيانات حسابك ورسوميات جهازك والدعم والخصوصية بمكان واحد."],
     support: ["الدعم الفني", "واجهتك مشكلة بالكاميرا أو الصوت أو الحساب؟ ابعتلنا وصفها وبنراجعها."],
     faq: ["الأسئلة الشائعة", "أجوبة سريعة عن الحساب والكاميرا والخصوصية وطريقة التدريب."],
+    settings: ["الإعدادات", "اللغة والمظهر والصوت، بتنحفظ بحسابك وبتتطبق على أي جهاز."],
   };
   const howSection = (
     <section className="mt-10">
@@ -1228,6 +1231,7 @@ function Home({
     <main className="page-enter mx-auto w-full max-w-3xl px-4 pb-32">
       {page !== "home" && (
         <header className="page-hero mt-4">
+          <button type="button" onClick={() => onNavigate("home")} className="mb-3 text-sm font-black text-[var(--accent)]" aria-label="رجوع للصفحة الرئيسية">› رجوع للرئيسية</button>
           <p className="gym-sign text-xs font-black text-[var(--accent)]">NIVALIA · نيفاليا</p>
           <h1 className="headline-gradient mt-2 text-3xl font-black leading-tight sm:text-4xl">{pageTitles[page][0]}</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-[var(--dim)]">{pageTitles[page][1]}</p>
@@ -1280,9 +1284,40 @@ function Home({
           <span className="rounded-full border border-[var(--border)] px-3 py-1.5">فيديوك ما بيطلع من جوالك</span>
         </div>
       </header>
-
+      <nav className="mt-8" aria-label="قوائم منصة نيفاليا">
+        <h2 className="section-title text-2xl font-black">قوائم المنصة</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">كل قسم بشاشته المستقلة، ادخل عليه من هون أو من التنقّل تحت.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {([
+            ["sports", "🏋️", "الرياضات والمهارات", "الجيم والدبكة المتوفرة حاليًا"],
+            ["how", "👻", "كيف تعمل نيفاليا؟", "الشبح والكاميرا والتصحيح بالصوت"],
+            ["sessions", "📈", "جلساتي وتقدمي", signedIn ? "سجلّك وإتقانك" : "للمسجلين: سجلّك وإتقانك"],
+            ["account", "👤", "حسابي", signedIn ? "بياناتك ورسوميات جهازك" : "للمسجلين: بياناتك وإعداداتك"],
+            ["settings", "⚙️", "الإعدادات", "اللغة والمظهر وصوت رجل أو بنت"],
+            ["support", "🛟", "الدعم الفني", "ابعت مشكلتك بالبريد"],
+            ["faq", "❓", "الأسئلة الشائعة", "أجوبة سريعة عن المنصة"],
+          ] as Array<[Page, string, string, string]>).map(([target, icon, title, sub]) => (
+            <button key={target} type="button" onClick={() => onNavigate(target)} aria-label={title} className="sport-card card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start">
+              <span aria-hidden="true" className="text-3xl">{icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lg font-black">{title}</span>
+                <span className="mt-0.5 block text-sm text-[var(--dim)]">{sub}</span>
+              </span>
+              <span aria-hidden="true" className="text-2xl text-[var(--dim)]">‹</span>
+            </button>
+          ))}
+          <a href={`${import.meta.env.BASE_URL}privacy.html`} aria-label="سياسة الخصوصية" className="sport-card card-lift glass-card flex items-center gap-4 rounded-3xl p-5 text-start">
+            <span aria-hidden="true" className="text-3xl">🔒</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-black">سياسة الخصوصية</span>
+              <span className="mt-0.5 block text-sm text-[var(--dim)]">شو بينحفظ وشو لا</span>
+            </span>
+            <span aria-hidden="true" className="text-2xl text-[var(--dim)]">‹</span>
+          </a>
+        </div>
+      </nav>
       </>)}
-      {(page === "home" || page === "sessions") && signedIn && data && data.totalSessions > 0 && (
+      {page === "sessions" && signedIn && data && data.totalSessions > 0 && (
         <div className="mt-6 grid grid-cols-3 gap-3 text-center">
           <div className="glass-card rounded-[var(--radius)] p-3">
             <p className="text-2xl font-black text-[var(--accent)]">{data.totalSessions}</p>
@@ -1301,7 +1336,7 @@ function Home({
         </div>
       )}
 
-      {(page === "home" || page === "account") && (
+      {page === "account" && (
       <div className="glass-card mt-6 rounded-3xl p-4">
         {user ? (
           <div className="flex items-center justify-between gap-3">
@@ -1341,14 +1376,14 @@ function Home({
         )}
       </div>
       )}
-      {(page === "home" || page === "account") && (
+      {(page === "settings" || page === "account") && (
       <div className="glass-card mt-6 rounded-3xl p-4">
         <h2 className="font-black">اللغة والمظهر والصوت</h2>
         <p className="mt-0.5 text-xs text-[var(--dim)]">إعداداتك بتنحفظ بحسابك وبتتطبق على أي جهاز بتسجل دخولك منه.</p>
         {([
           ["لغة المنصة", [["ar", "العربية"], ["en", "الإنجليزية"]], prefs.lang, (v: string) => onPrefs({ lang: v as Lang })],
           ["مظهر المنصة", [["dark", "داكن"], ["light", "فاتح"]], prefs.theme, (v: string) => onPrefs({ theme: v as Theme })],
-          ["صوت نيفاليا", [["woman", "صوت امرأة"], ["girl", "صوت بنت"]], prefs.voice, (v: string) => onPrefs({ voice: v as VoiceKind })],
+          ["صوت نيفاليا", [["man", "صوت رجل"], ["girl", "صوت بنت"]], prefs.voice, (v: string) => onPrefs({ voice: v as VoiceKind })],
         ] as Array<[string, Array<[string, string]>, string, (v: string) => void]>).map(([title, options, current, apply]) => (
           <div key={title} className="mt-4">
             <p className="text-sm font-black">{title}</p>
@@ -1408,10 +1443,10 @@ function Home({
         </div>
       </div>
       )}
-      {lockMsg && (page === "home" || page === "sports") && (
+      {lockMsg && page === "sports" && (
         <p role="alert" className="mt-6 rounded-3xl border border-amber-300/40 bg-amber-400/10 px-5 py-4 text-center text-sm font-black leading-relaxed text-amber-100">{lockMsg}</p>
       )}
-      {(page === "home" || page === "sports") && (<>
+      {page === "sports" && (<>
       {sectionBlock("gym", "الجيم", "تمارين بيت أساسية بعدّ تكرارات وتصحيح ظهر وركب وكوع.")}
       {sectionBlock("dabke", "الدبكة", "خطوات على الإيقاع، وتصحيح رجل يمين وشمال وتأخير.")}
 
@@ -1421,7 +1456,7 @@ function Home({
       </div>
 
       </>)}
-      {(page === "home" || page === "how") && howSection}
+      {page === "how" && howSection}
       {page === "support" && supportSection}
       {page === "faq" && faqSection}
       {page === "account" && signedIn && (

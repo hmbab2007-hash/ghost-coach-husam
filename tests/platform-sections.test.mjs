@@ -20,3 +20,14 @@ test("actual use is locked for visitors", () => {
 test("support uses a real email route", () => {
   assert.match(app, /mailto:forhusam829@gmail\.com/);
 });
+
+test("menus are separate screens, home is presentation only", () => {
+  assert.match(app, /قوائم المنصة/);
+  assert.match(app, /رجوع للرئيسية/);
+  assert.match(app, /page === "sports" &&/);
+  assert.match(app, /page === "how" && howSection/);
+  assert.match(app, /page === "settings"/);
+  assert.doesNotMatch(app, /page === "home" \|\| page === "sports"/);
+  assert.doesNotMatch(app, /page === "home" \|\| page === "how"/);
+  assert.doesNotMatch(app, /page === "home" \|\| page === "account"/);
+});

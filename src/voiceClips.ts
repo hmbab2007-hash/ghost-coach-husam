@@ -1,9 +1,9 @@
 import manifest from "./voice-manifest.json";
 import { prefs, registerVoiceEn } from "./i18n";
 
-// Nivalia speaks with a female voice only (Husam: no male voice anywhere).
+// Voice choice is man or girl only (Husam final decision).
 // Four recorded sets live in public/voice and load lazily per clip:
-//   ar-woman, ar-girl, en-woman, en-girl
+//   ar-man, ar-girl, en-man, en-girl
 // Keys are the original Arabic line; English sets carry the translation.
 type Manifest = {
   ar: Record<string, string>;
@@ -19,7 +19,7 @@ export function hasClip(key: string): boolean {
   return key in man.ar;
 }
 
-/** URL of the recorded clip for `key` in the chosen language + female voice. */
+/** URL of the recorded clip for `key` in the chosen language + voice. */
 export function clipUrl(key: string): string | undefined {
   const file = man.ar[key];
   if (!file) return undefined;

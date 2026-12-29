@@ -25,8 +25,8 @@ export const api={
  saveSession(args:Omit<SessionRow,"id"|"createdAt">&{token?:string|null}){
   return remote<{id:number}>("saveSession",args);
  },
- getSettings(args:{token?:string|null}={}){return remote<{graphics:"smooth"|"medium"|"strong"|null;lang:"ar"|"en"|null;theme:"dark"|"light"|null;voice:"woman"|"girl"|null}>("getSettings",args);},
- saveSettings(args:{graphics?:"smooth"|"medium"|"strong";lang?:"ar"|"en";theme?:"dark"|"light";voice?:"woman"|"girl";token?:string|null}){return remote<{ok:boolean}>("saveSettings",args);},
+ getSettings(args:{token?:string|null}={}){return remote<{graphics:"smooth"|"medium"|"strong"|null;lang:"ar"|"en"|null;theme:"dark"|"light"|null;voice:"man"|"girl"|null}>("getSettings",args);},
+ saveSettings(args:{graphics?:"smooth"|"medium"|"strong";lang?:"ar"|"en";theme?:"dark"|"light";voice?:"man"|"girl";token?:string|null}){return remote<{ok:boolean}>("saveSettings",args);},
  async register(args:{email:string;password:string;name:string;birthdate:string}):Promise<AuthResult>{
   try{return await remote<AuthResult>("register",args);}
   catch{return{ok:false,error:"ما قدرنا نوصل لخادم المنصة، تأكد من الإنترنت وجرّب مرة ثانية",token:null,user:null};}

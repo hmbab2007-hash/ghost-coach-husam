@@ -1,17 +1,16 @@
-// NIVALIA preferences: language (ar/en), theme (dark/light), female voice
-// (woman/girl). Internal strings stay Arabic (they are voice-clip keys);
+// NIVALIA preferences: language (ar/en), theme (dark/light), voice (man/girl). Internal strings stay Arabic (they are voice-clip keys);
 // when English is chosen, displayed text is translated through EN below
 // (exact strings + dynamic patterns) and voice clips switch to the
-// English female recordings.
+// English recordings in the chosen voice.
 
 export type Lang = "ar" | "en";
 export type Theme = "dark" | "light";
-export type VoiceKind = "woman" | "girl";
+export type VoiceKind = "man" | "girl";
 
 export const prefs: { lang: Lang; theme: Theme; voice: VoiceKind } = {
   lang: "ar",
   theme: "dark",
-  voice: "woman",
+  voice: "girl",
 };
 
 export function loadLocalPrefs() {
@@ -21,7 +20,8 @@ export function loadLocalPrefs() {
     const v = localStorage.getItem("nivalia-voice");
     if (l === "ar" || l === "en") prefs.lang = l;
     if (t === "dark" || t === "light") prefs.theme = t;
-    if (v === "woman" || v === "girl") prefs.voice = v;
+    if (v === "man" || v === "girl") prefs.voice = v;
+    else if (v === "woman") prefs.voice = "girl"; // old woman option removed
   } catch { /* ignore */ }
   applyPrefsToDocument();
 }
@@ -494,7 +494,19 @@ export const EN: Record<string, string> = {
   "داكن": "Dark",
   "فاتح": "Light",
   "صوت نيفاليا": "Nivalia's voice",
-  "صوت امرأة": "Woman's voice",
+  "صوت رجل": "Man's voice",
+  "› رجوع للرئيسية": "‹ Back to home",
+  "قوائم المنصة": "Platform menus",
+  "كل قسم بشاشته المستقلة، ادخل عليه من هون أو من التنقّل تحت.": "Each section has its own screen; open it here or from the navigation below.",
+  "الجيم والدبكة المتوفرة حاليًا": "Gym and dabke available now",
+  "الشبح والكاميرا والتصحيح بالصوت": "The ghost, camera and voice correction",
+  "للمسجلين: سجلّك وإتقانك": "Members: your history and mastery",
+  "للمسجلين: بياناتك وإعداداتك": "Members: your data and settings",
+  "بياناتك ورسوميات جهازك": "Your data and device graphics",
+  "الإعدادات": "Settings",
+  "اللغة والمظهر وصوت رجل أو بنت": "Language, appearance, man or girl voice",
+  "اللغة والمظهر والصوت، بتنحفظ بحسابك وبتتطبق على أي جهاز.": "Language, appearance and voice, saved to your account on any device.",
+  "أجوبة سريعة عن المنصة": "Quick answers about the platform",
   "صوت بنت": "Girl's voice",
   "إعداداتك بتنحفظ بحسابك وبتتطبق على أي جهاز بتسجل دخولك منه.":
     "Your settings are saved in your account and apply on any device you log in from.",
