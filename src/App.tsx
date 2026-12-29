@@ -388,19 +388,50 @@ export function App() {
     } catch { /* ignore */ }
     return autoGraphics();
   });
-  const settingsQuery = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => api.getSettings({}),
-  });
-  const saveSettings = useMutation({
-    mutationFn: (g: GraphicsLevel) => api.saveSettings({ graphics: g }),
-  });
   useEffect(() => {
     document.documentElement.dataset.graphics = graphics;
     try {
       localStorage.setItem("ghost-graphics", graphics);
     } catch { /* ignore */ }
   }, [graphics]);
+
+  // ---- full account gate -------------------------------------------------
+  // Nobody uses anything before an official account session that the
+  // SERVER verifies. While checking, only a checking screen shows —
+  // never the platform. No/invalid session: only the sign-in screen.
+  const [user, setUser] = useState<AccountUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try { return localStorage.getItem("ghost-token"); } catch { return null; }
+  });
+  const [gateChecked, setGateChecked] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    if (!authToken) { setUser(null); setGateChecked(true); return; }
+    setGateChecked(false);
+    api.me({ token: authToken })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.user) setUser(res.user);
+        else {
+          setUser(null);
+          setAuthToken(null);
+          try { localStorage.removeItem("ghost-token"); } catch { /* ignore */ }
+        }
+      })
+      .catch(() => { if (!cancelled) setUser(null); })
+      .finally(() => { if (!cancelled) setGateChecked(true); });
+    return () => { cancelled = true; };
+  }, [authToken]);
+  const signedIn = gateChecked && !!user && !!authToken;
+
+  const settingsQuery = useQuery({
+    queryKey: ["settings", authToken],
+    queryFn: () => api.getSettings({ token: authToken }),
+    enabled: signedIn,
+  });
+  const saveSettings = useMutation({
+    mutationFn: (g: GraphicsLevel) => api.saveSettings({ graphics: g, token: authToken }),
+  });
   useEffect(() => {
     const saved = settingsQuery.data?.graphics;
     if (saved) setGraphics(saved);
@@ -410,34 +441,47 @@ export function App() {
     setGraphics(g);
     saveSettings.mutate(g);
   };
-  const [user, setUser] = useState<AccountUser | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(() => {
-    try { return localStorage.getItem("ghost-token"); } catch { return null; }
-  });
-  const meQuery = useQuery({
-    queryKey: ["me", authToken],
-    queryFn: () => api.me({ token: authToken ?? "" }),
-    enabled: !!authToken,
-  });
-  useEffect(() => {
-    if (meQuery.data) setUser(meQuery.data.user);
-  }, [meQuery.data]);
   const sessions = useQuery({
     queryKey: ["sessions", authToken],
     queryFn: () => api.listSessions({ limit: 30, token: authToken }),
+    enabled: signedIn,
   });
   const signIn = (token: string, u: AccountUser) => {
-    setAuthToken(token);
-    setUser(u);
     try { localStorage.setItem("ghost-token", token); } catch { /* ignore */ }
+    setUser(u);
+    setGateChecked(true);
+    setAuthToken(token);
     setScreen({ name: "home" });
   };
   const signOut = () => {
     if (authToken) void api.logout({ token: authToken }).catch(() => undefined);
     setAuthToken(null);
     setUser(null);
+    setGateChecked(true);
+    setScreen({ name: "home" });
     try { localStorage.removeItem("ghost-token"); } catch { /* ignore */ }
   };
+
+  if (!gateChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-6 text-center text-[var(--text)]">
+        <div>
+          <p className="gym-sign mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
+            ✦ صالة الشبح ✦
+          </p>
+          <p className="mt-4 text-lg font-black">لحظة، عم نتحقق من حسابك…</p>
+        </div>
+      </div>
+    );
+  }
+  if (!signedIn) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        <div aria-hidden className="h-[env(safe-area-inset-top)]" />
+        <Auth onSignIn={signIn} />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
@@ -450,13 +494,10 @@ export function App() {
           onGraphics={changeGraphics}
           user={user}
           authToken={authToken}
-          onAuth={() => setScreen({ name: "auth" })}
+          onAuth={() => setScreen({ name: "home" })}
           onSignOut={signOut}
           onPick={(exercise) => setScreen({ name: "setup", exercise })}
         />
-      )}
-      {screen.name === "auth" && (
-        <Auth onBack={() => setScreen({ name: "home" })} onSignIn={signIn} />
       )}
       {screen.name === "setup" && (
         <Setup
@@ -557,10 +598,8 @@ function totalMinutes(data: SessionsData | undefined): number {
 }
 
 function Auth({
-  onBack,
   onSignIn,
 }: {
-  onBack: () => void;
   onSignIn: (token: string, user: AccountUser) => void;
 }) {
   const [tab, setTab] = useState<"register" | "login">("register");
@@ -667,9 +706,6 @@ function Auth({
     "w-full rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-base outline-none focus:border-[var(--accent)]";
   return (
     <main className="mx-auto w-full max-w-xl px-4 pb-16 pt-6">
-      <button type="button" onClick={onBack} aria-label="رجوع" className="py-2 font-bold text-[var(--dim)]">
-        › رجوع
-      </button>
       <div className="hero-stage mt-2 px-5 py-8 text-center">
         <p className="gym-sign relative z-10 mx-auto w-fit rounded-full border border-cyan-300/40 bg-black/50 px-4 py-1.5 text-sm font-black text-[var(--accent)]">
           ✦ صالة الشبح ✦
@@ -679,6 +715,7 @@ function Auth({
         </h1>
         <p className="relative z-10 mt-2 text-sm text-[var(--dim)]">
           حسابك بيحفظ جلساتك وإتقانك وتقدمك باسمك، ومنفصل تمامًا عن أي منصة ثانية.
+          المنصة بتشتغل بس بحساب رسمي مسجّل، سجّل عشان تدخل الصالة.
         </p>
       </div>
 
@@ -765,6 +802,12 @@ function Auth({
             : "لسا ما عندك حساب؟ بدّل لحساب جديد فوق وسجّل بدقيقة."}
         </p>
       </form>
+      <p className="mt-5 text-center text-sm text-[var(--dim)]">
+        بتسجيلك إنت موافق على{" "}
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-black text-[var(--accent)] underline">
+          سياسة الخصوصية
+        </a>
+      </p>
     </main>
   );
 }
@@ -1067,6 +1110,12 @@ function Home({
           </ul>
         )}
       </section>
+
+      <footer className="mt-10 text-center text-sm text-[var(--dim)]">
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-black text-[var(--accent)] underline">
+          سياسة الخصوصية
+        </a>
+      </footer>
     </main>
   );
 }

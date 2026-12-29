@@ -88,12 +88,18 @@ export default async function handler(req, res) {
   }
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
+  const { action, args = {} } = req.body || {};
+  // Full gate: nothing on the platform works without an official,
+  // server-verified account session. Only signing in/up is public.
+  const PUBLIC_ACTIONS = ["googleLogin", "register", "login", "me", "logout"];
+  if (!PUBLIC_ACTIONS.includes(action) && !args.token)
+    return res.status(401).json({ ok: false, error: "سجّل دخولك بحسابك الرسمي أولًا عشان تستخدم المنصة" });
+  if (action === "me" && !args.token) return res.json({ user: null });
   if (!sql) return res.status(503).json({ error: "database not configured" });
   const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0];
   if (!rateLimit(ip)) return res.status(429).json({ error: "too many requests" });
   try {
     const q = await db();
-    const { action, args = {} } = req.body || {};
     if (action === "googleLogin") {
       if (!process.env.GOOGLE_CLIENT_ID)
         return res.json({ ok: false, error: "الدخول بجيميل لسه بده ربط حساب Google من الإدارة، جرّب التسجيل اليدوي هسا", token: null, user: null });
@@ -151,23 +157,27 @@ export default async function handler(req, res) {
       return res.json({ user: u ? { email: u.email, name: u.name, birthdate: u.birthdate || "" } : null });
     }
     if (action === "logout") { await q`DELETE FROM ghost_tokens WHERE token_hash=${sha(String(args.token || ""))}`; return res.json({ ok: true }); }
+    // Everything below requires a real account session verified here,
+    // on the server — a forged or expired token gets nothing.
+    const user = await userForToken(q, args.token);
+    if (!user)
+      return res.status(401).json({ ok: false, error: "سجّل دخولك بحسابك الرسمي أولًا عشان تستخدم المنصة" });
+    const scopeEmail = user.email;
     if (action === "getSettings") {
-      const rows = await q`SELECT value FROM ghost_settings WHERE key='graphics'`;
+      const key = `graphics:${user.id}`;
+      const rows = await q`SELECT value FROM ghost_settings WHERE key=${key}`;
       const v = rows[0]?.value;
       return res.json({ graphics: ["smooth", "medium", "strong"].includes(v) ? v : null });
     }
     if (action === "saveSettings") {
       if (!["smooth", "medium", "strong"].includes(args.graphics)) return res.status(400).json({ error: "graphics" });
-      await q`INSERT INTO ghost_settings(key,value) VALUES('graphics',${args.graphics}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;
+      const key = `graphics:${user.id}`;
+      await q`INSERT INTO ghost_settings(key,value) VALUES(${key},${args.graphics}) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`;
       return res.json({ ok: true });
     }
-    const user = await userForToken(q, args.token);
-    const scopeEmail = user?.email ?? null;
     if (action === "listSessions") {
       const limit = Math.min(100, Math.max(1, Number(args.limit) || 30));
-      const rows = scopeEmail
-        ? await q`SELECT * FROM ghost_sessions WHERE user_email=${scopeEmail} ORDER BY id DESC`
-        : await q`SELECT * FROM ghost_sessions WHERE user_email IS NULL ORDER BY id DESC`;
+      const rows = await q`SELECT * FROM ghost_sessions WHERE user_email=${scopeEmail} ORDER BY id DESC`;
       const bestByExercise = {};
       for (const r of rows) if (r.mode !== "demo") bestByExercise[r.exercise_id] = Math.max(bestByExercise[r.exercise_id] ?? 0, r.score);
       return res.json({
@@ -182,8 +192,7 @@ export default async function handler(req, res) {
       return res.json({ id: rows[0].id });
     }
     if (action === "deleteSession") {
-      if (scopeEmail) await q`DELETE FROM ghost_sessions WHERE id=${Number(args.id)} AND user_email=${scopeEmail}`;
-      else await q`DELETE FROM ghost_sessions WHERE id=${Number(args.id)} AND user_email IS NULL`;
+      await q`DELETE FROM ghost_sessions WHERE id=${Number(args.id)} AND user_email=${scopeEmail}`;
       return res.json({ ok: true });
     }
     return res.status(400).json({ error: "unknown action" });
