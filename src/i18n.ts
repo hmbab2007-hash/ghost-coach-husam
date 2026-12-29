@@ -587,6 +587,8 @@ export const EN: Record<string, string> = {
   "٨ · ارفع يمينك وادقّها": "8 · Lift your right and stomp it",
   "٩ · دقّة يمين قوية": "9 · Strong right stomp",
   "ن": "N",
+  "مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك":
+    "I can't see you! Move closer to the camera and turn on a light so I can continue with you",
   // server messages
   "ما عندك حساب مسجل في نيفاليا بعد. اعمل حسابك أولًا من تسجيل حساب جديد، وبعدها سجل دخولك.":
     "You do not have a Nivalia account yet. Create your account first from Sign up, then log in.",

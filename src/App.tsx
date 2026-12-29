@@ -15,6 +15,7 @@ import {
   mid,
   type Pt,
 } from "./pose";
+import { checkPerson, lightAllowsCounting, PersonStability } from "./personGate";
 
 // ---------------------------------------------------------------- exercises
 
@@ -2090,11 +2091,15 @@ function Stage({
   const prevGrayRef = useRef<Float32Array | null>(null);
   const shakeStreakRef = useRef(0);
   const lastEnvCheckRef = useRef(0);
-  const envStateRef = useRef<{ hint: string | null; lightOk: boolean | null; steadyOk: boolean | null }>({
+  const envStateRef = useRef<{ hint: string | null; lightOk: boolean | null; steadyOk: boolean | null; avgLum: number | null }>({
     hint: null,
     lightOk: null,
     steadyOk: null,
+    avgLum: null,
   });
+  const personStabilityRef = useRef(new PersonStability());
+  const personStableRef = useRef(false);
+  const lastNotSeenWarnRef = useRef(0);
   const envSpokenRef = useRef<Map<string, number>>(new Map());
   const activityRef = useRef<ActivitySample[]>([]);
   const lastActivityCheckRef = useRef(0);
@@ -2411,12 +2416,20 @@ function Stage({
           try {
             const res = landmarkerRef.current.detectForVideo(videoRef.current, now);
             const first = res.landmarks[0];
-            if (first) {
-              const raw = first.map((p) => ({
-                x: 1 - p.x,
-                y: p.y,
-                visibility: p.visibility ?? 1,
-              }));
+            // Real-person gate: missing visibility is ZERO confidence, and
+            // only a plausible, high-confidence body is ever stored. Empty
+            // rooms, darkness, and landmark noise produce no pose at all.
+            const raw = first
+              ? first.map((p) => ({
+                  x: 1 - p.x,
+                  y: p.y,
+                  visibility: p.visibility ?? 0,
+                }))
+              : null;
+            const horizontal = exercise.id === "pushup" || exercise.id === "plank";
+            const check = checkPerson(raw, horizontal);
+            personStableRef.current = personStabilityRef.current.update(check, raw, now);
+            if (raw && check.ok) {
               const prevSmooth = smoothPtsRef.current;
               smoothPtsRef.current = prevSmooth
                 ? raw.map((p, i) => {
@@ -2432,9 +2445,19 @@ function Stage({
             } else {
               latestPtsRef.current = null;
               smoothPtsRef.current = null;
+              activityRef.current = [];
+              hasMovedRef.current = false;
+              detectedRef.current = "still";
+              wrongSinceRef.current = 0;
             }
           } catch {
-            /* keep last pose */
+            // Never keep a stale pose: a detection error means not seen.
+            latestPtsRef.current = null;
+            smoothPtsRef.current = null;
+            personStabilityRef.current.reset();
+            personStableRef.current = false;
+            activityRef.current = [];
+            hasMovedRef.current = false;
           }
         }
         pts = latestPtsRef.current;
@@ -2486,7 +2509,7 @@ function Stage({
 
       // Framing coach + auto countdown for camera modes.
       let framing: string | null = null;
-      if (mode !== "demo" && pts) {
+      if (mode !== "demo" && pts && personStableRef.current) {
         const ys = pts.map((pt) => pt.y);
         const xs = pts.map((pt) => pt.x);
         const bodyH = Math.max(...ys) - Math.min(...ys);
@@ -2507,7 +2530,7 @@ function Stage({
           }
         }
         if (!startedRef.current && !pausedRef.current) {
-          if (framing === null && !envStateRef.current.hint) {
+          if (framing === null && !envStateRef.current.hint && lightAllowsCounting(envStateRef.current.avgLum)) {
             frameTimerRef.current += dt;
             const remain = Math.ceil(3 - frameTimerRef.current);
             setCountdown(remain > 0 ? remain : null);
@@ -2597,8 +2620,8 @@ function Stage({
                 tilt = ang > 16;
               }
             }
-            const dark = avgLum < 52;
-            const bright = avgLum > 228;
+            const dark = avgLum < 58;
+            const bright = avgLum > 235;
             const hint = shake
               ? "الكاميرا عم تهتز! ثبّت الجوال على كرسي أو طاولة وما تلمسه"
               : dark
@@ -2612,6 +2635,7 @@ function Stage({
               hint,
               lightOk: !dark && !bright,
               steadyOk: !shake,
+              avgLum,
             };
             if (hint && !mutedRef.current) {
               const lastSaid = envSpokenRef.current.get(hint) ?? 0;
@@ -2679,7 +2703,22 @@ function Stage({
         }
         ctx.restore();
       }
-      if (pts && running) {
+      const personReady =
+        mode === "demo" ||
+        (personStableRef.current && lightAllowsCounting(envStateRef.current.avgLum));
+      if (mode !== "demo" && startedRef.current && running && !personReady) {
+        // Nobody clearly there (empty / dark / unclear): counting,
+        // correction, and praise all stop; say so by voice and banner.
+        if (now - lastNotSeenWarnRef.current > 20000) {
+          lastNotSeenWarnRef.current = now;
+          sayFeedback("مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك", "info", false);
+          if (!mutedRef.current) {
+            const dark = (envStateRef.current.avgLum ?? 999) < 58;
+            speak(pickEventVoice(dark ? "env:dark" : "framing:cut", prefs.voice), false, "event");
+          }
+        }
+      }
+      if (pts && running && personReady) {
         // --- motion gate: no counting, no correction without real movement ---
         activityRef.current.push(sampleActivity(pts, now));
         activityRef.current = activityRef.current.slice(-60);
@@ -2784,7 +2823,7 @@ function Stage({
           reps,
           score: Math.round(Math.max(0, Math.min(100, liveScore))),
           ghostPct: Math.round(ghostAlphaRef.current * 100),
-          bodySeen: mode === "demo" ? true : pts != null,
+          bodySeen: mode === "demo" ? true : personStableRef.current && lightAllowsCounting(envStateRef.current.avgLum),
           expectedSide,
           framing,
           envHint: envStateRef.current.hint,
@@ -3169,7 +3208,7 @@ function Stage({
         )}
         {camState === "ready" && started && !hud.bodySeen && !paused && (
           <div className="absolute inset-x-0 bottom-14 mx-auto w-fit rounded-full bg-black/65 px-4 py-2 text-sm font-bold backdrop-blur-sm">
-            مش شايف جسمك… ابعد شوي وخلي جسمك كله يبين
+            مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك
           </div>
         )}
         {paused && (
