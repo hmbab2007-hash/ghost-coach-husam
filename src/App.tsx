@@ -16,6 +16,7 @@ import {
   type Pt,
 } from "./pose";
 import { analyzeLight, assessLight, checkPerson, PersonStability, type LightStats } from "./personGate";
+import { createPoseLoader, downloadPoseAssets, PoseTimeoutError, POSE_WASM_BASE, type PoseLoaderState } from "./poseLoader";
 
 // ---------------------------------------------------------------- exercises
 
@@ -428,6 +429,20 @@ export function App() {
       : { name: "page", page: "home" });
   const [, setPrefsTick] = useState(0);
   useEffect(() => { loadLocalPrefs(); startDomTranslation(); }, []);
+  // Preload the body-tracking model in the background from the home and
+  // sports screens, so entering an exercise does not start a ~20 MB
+  // download from zero. Respect data-saver on the home screen only;
+  // on sports/setup the user is clearly heading to training.
+  useEffect(() => {
+    const onHome = screen.name === "page" && screen.page === "home";
+    const onSports = screen.name === "page" && screen.page === "sports";
+    const onSetup = screen.name === "setup";
+    if (!onHome && !onSports && !onSetup) return;
+    const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+    if (onHome && conn?.saveData) return;
+    const idle = window.setTimeout(preloadPoseModel, onSetup ? 0 : 700);
+    return () => window.clearTimeout(idle);
+  }, [screen]);
   const [graphics, setGraphics] = useState<GraphicsLevel>(() => {
     try {
       const chosen = localStorage.getItem("ghost-graphics-chosen") === "1";
@@ -1772,49 +1787,44 @@ async function requestFrontCamera(): Promise<MediaStream> {
   throw lastError ?? new Error("camera failed");
 }
 
-// One shared model load for the whole session: retries and later exercises
-// reuse the in-flight/finished load instead of starting a second competing
-// download+compile on the phone (which made "preparing" hang). A failed
-// load clears the cache so the retry button really retries.
-let poseLandmarkerPromise: Promise<PoseLandmarker> | null = null;
-function loadPoseLandmarker(onStage: (stage: string) => void): Promise<PoseLandmarker> {
-  if (poseLandmarkerPromise) return poseLandmarkerPromise;
-  const load = (async () => {
-    onStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
-    const vision = await withTimeout(import("@mediapipe/tasks-vision"), 20000, "model timeout");
-    onStage("عم ننزّل نموذج تتبع الجسم… أول مرة بس بياخد وقت");
-    const fileset = await withTimeout(vision.FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
-    ), 25000, "model timeout");
-    const makeLandmarker = (delegate: "GPU" | "CPU") =>
+// One shared pose-model loader for the whole session. It preloads from
+// the home/sports screens (see App effect), downloads the lite model +
+// wasm in parallel with real byte progress into a persistent cache, and
+// a retry reattaches to in-flight work or reuses cached assets instead
+// of re-downloading. iOS gets the CPU delegate only: Safari's GPU
+// delegate is the known hang, and trying it second doubled the wait.
+const poseLoader = createPoseLoader<PoseLandmarker>({
+  download: (onProgress) => downloadPoseAssets({ onProgress }),
+  create: async (modelBuffer) => {
+    const vision = await import("@mediapipe/tasks-vision");
+    const fileset = await vision.FilesetResolver.forVisionTasks(POSE_WASM_BASE);
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const make = (delegate: "GPU" | "CPU") =>
       vision.PoseLandmarker.createFromOptions(fileset, {
         baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          // Bytes we already downloaded/cached: MediaPipe must not
+          // download the model a second time.
+          modelAssetBuffer: modelBuffer ? modelBuffer.slice() : undefined,
           delegate,
         },
         runningMode: "VIDEO",
         numPoses: 1,
       });
-    // iOS Safari's GPU delegate is the usual hang; CPU lite is reliable on
-    // iPhone XR. Elsewhere GPU first. Either way the other is the fallback.
-    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const order: ("GPU" | "CPU")[] = isIOS ? ["CPU", "GPU"] : ["GPU", "CPU"];
-    let lastError: unknown = null;
-    for (const delegate of order) {
-      try {
-        onStage("عم نشغّل مدرب تتبع الجسم…");
-        return await withTimeout(makeLandmarker(delegate), 25000, "model timeout");
-      } catch (err) { lastError = err; }
+    if (isIOS) return make("CPU");
+    try {
+      return await withTimeout(make("GPU"), 45000, "model timeout");
+    } catch {
+      return make("CPU");
     }
-    throw lastError ?? new Error("model failed");
-  })();
-  poseLandmarkerPromise = load.catch((err) => {
-    poseLandmarkerPromise = null;
-    throw err;
-  });
-  return poseLandmarkerPromise;
+  },
+  // Long leash for slow phones/networks; on timeout the work keeps
+  // going in the background and retry reattaches to it.
+  createTimeoutMs: 150000,
+});
+
+function preloadPoseModel() {
+  poseLoader.preload();
 }
 
 function Setup({
@@ -2176,7 +2186,9 @@ function Stage({
   );
   const [camError, setCamError] = useState("");
   const [camAttempt, setCamAttempt] = useState(0);
-  const [camStage, setCamStage] = useState("عم نفتح الكاميرا الأمامية…");
+  const [cameraLive, setCameraLive] = useState(false);
+  const [poseState, setPoseState] = useState<PoseLoaderState>(() => poseLoader.getState());
+  useEffect(() => poseLoader.subscribe(setPoseState), []);
   const [camWaitSec, setCamWaitSec] = useState(0);
   useEffect(() => {
     if (camState !== "loading") { setCamWaitSec(0); return; }
@@ -2250,14 +2262,13 @@ function Stage({
   useEffect(() => {
     if (mode === "demo") return;
     let cancelled = false;
-    let cameraLive = false;
     setCamState("loading");
-    setCamStage("عم نفتح الكاميرا الأمامية…");
-    // Model downloads/compiles in parallel with opening the camera, not
-    // after it: sequential loading was most of the "preparing" wait.
-    const modelPromise = loadPoseLandmarker((stage) => {
-      if (!cancelled && cameraLive) setCamStage(stage);
-    });
+    setCameraLive(false);
+    pausedRef.current = false;
+    setPaused(false);
+    // The model preloads from home/sports and keeps loading in parallel
+    // with opening the camera; this promise reattaches to that work.
+    const modelPromise = poseLoader.load();
     modelPromise.catch(() => undefined);
     (async () => {
       let stream: MediaStream;
@@ -2275,6 +2286,9 @@ function Stage({
       const track = stream.getVideoTracks()[0];
       track?.addEventListener("ended", () => {
         if (cancelled) return;
+        setCameraLive(false);
+        pausedRef.current = false;
+        setPaused(false);
         setCamState("error");
         setCamError("الكاميرا وقفت فجأة. يمكن تطبيق ثاني أخدها أو النظام وقّفها. اضغط «جرّب الكاميرا مرة ثانية» أو كمّل بالوضع التجريبي.");
       });
@@ -2314,18 +2328,21 @@ function Stage({
       if (cancelled) return;
       // Camera is live from here. Model loading is a separate stage so a
       // slow/failed model never reads as "the camera does not work".
-      cameraLive = true;
-      setCamStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
+      setCameraLive(true);
       try {
         const landmarker = await modelPromise;
         if (cancelled) return;
         landmarkerRef.current = landmarker;
         setCamState("ready");
         if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
-      } catch {
+      } catch (err) {
         if (cancelled) return;
+        pausedRef.current = false;
+        setPaused(false);
         setCamState("error");
-        setCamError("الكاميرا اشتغلت، بس نموذج تتبع الجسم أخد وقت طويل وما كمّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.");
+        setCamError(err instanceof PoseTimeoutError
+          ? "الكاميرا شغالة، ومدرب التتبع لسه عم يجهّز بالخلفية. اضغط «كمّل تجهيز المدرب» وبيكمل من محل ما وصل، بدون إعادة تنزيل."
+          : "الكاميرا شغالة، بس تنزيل مدرب التتبع ما كمّل. تأكد من الإنترنت واضغط «كمّل تجهيز المدرب»، واللي نزّل بينحفظ وما بينعاد.");
       }
     })();
     return () => {
@@ -3004,8 +3021,40 @@ function Stage({
   );
 
   const togglePause = () => {
+    // Pause only exists during a ready session; it must never overlay
+    // loading/error cards or their buttons.
+    if (mode !== "demo" && camState !== "ready") return;
     pausedRef.current = !pausedRef.current;
     setPaused(pausedRef.current);
+  };
+  const retryCamera = () => {
+    unlockVoice();
+    pausedRef.current = false;
+    setPaused(false);
+    const stream = streamRef.current;
+    const live = !!stream && stream.getVideoTracks().some((t) => t.readyState === "live");
+    if (live && cameraLive) {
+      // Camera already works: only the model needs another go. Reattach
+      // to in-flight/cached model work without reopening the camera or
+      // re-downloading finished assets.
+      setCamState("loading");
+      poseLoader.load()
+        .then((landmarker) => {
+          landmarkerRef.current = landmarker;
+          setCamState("ready");
+          if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
+        })
+        .catch((err) => {
+          setCamState("error");
+          setCamError(err instanceof PoseTimeoutError
+            ? "الكاميرا شغالة، ومدرب التتبع لسه عم يجهّز بالخلفية. اضغط «كمّل تجهيز المدرب» وبيكمل من محل ما وصل، بدون إعادة تنزيل."
+            : "الكاميرا شغالة، بس تنزيل مدرب التتبع ما كمّل. تأكد من الإنترنت واضغط «كمّل تجهيز المدرب»، واللي نزّل بينحفظ وما بينعاد.");
+        });
+      return;
+    }
+    pendingCameraStream?.getTracks().forEach((t) => t.stop());
+    pendingCameraStream = null;
+    setCamAttempt((n) => n + 1);
   };
   const toggleMute = () => {
     mutedRef.current = !mutedRef.current;
@@ -3244,57 +3293,70 @@ function Stage({
         )}
 
         {camState === "loading" && (
-          // Compact bottom card only: a full-stage black overlay over the
-          // video was darkening the live camera to a quarter of its light.
-          <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/55 p-4 text-center backdrop-blur-sm">
-            <div>
-              <p className="ghost-pulse text-lg font-black text-[var(--accent)]">{camStage}</p>
-              <p className="mt-1 text-sm text-white/80">
-                إذا طلب الآيفون إذن الكاميرا، اختر «سماح». أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
+          // Compact bottom card only, in loading AND error: a full-stage
+          // black overlay darkened the live camera to a quarter of its
+          // light and hid the real room behind the error message.
+          <div className="absolute inset-x-3 bottom-3 max-h-[46%] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 text-center shadow-2xl backdrop-blur-sm">
+            <p className="ghost-pulse text-lg font-black text-[var(--accent)]">
+              {!cameraLive
+                ? "عم نفتح الكاميرا الأمامية…"
+                : poseState.phase === "compiling"
+                  ? "عم نشغّل مدرب تتبع الجسم…"
+                  : "عم ننزّل مدرب تتبع الجسم…"}
+            </p>
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              إذا طلب الآيفون إذن الكاميرا، اختر «سماح». أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
+            </p>
+            {poseState.totalBytes > 0 && poseState.phase !== "ready" && (
+              <p className="mt-2 text-sm font-black" dir="ltr">
+                {poseState.percent}% · {(poseState.loadedBytes / 1048576).toFixed(1)} / {(poseState.totalBytes / 1048576).toFixed(1)} MB
               </p>
-              {camWaitSec >= 4 && (
-                <p className="mt-1 text-xs font-bold text-white/70">
-                  <span>عم نجهّز من</span> {camWaitSec} <span>ثانية</span>
-                </p>
-              )}
-              <div className="mx-auto mt-3 h-2 w-56 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
-                <div className="progress-shimmer h-full w-2/3 rounded-full" />
-              </div>
-              <div className="mt-4 flex flex-col gap-2">
-                <button type="button" onClick={() => { unlockVoice(); pendingCameraStream?.getTracks().forEach((t) => t.stop()); pendingCameraStream = null; setCamAttempt((n) => n + 1); }} className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]">
-                  جرّب الكاميرا مرة ثانية
-                </button>
-                <button type="button" onClick={onDemo} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black">
-                  كمّل بالوضع التجريبي بدون كاميرا
-                </button>
-              </div>
+            )}
+            {camWaitSec >= 4 && (
+              <p className="mt-1 text-xs font-bold text-[var(--dim)]">
+                <span>عم نجهّز من</span> {camWaitSec} <span>ثانية</span>
+              </p>
+            )}
+            <div className="mx-auto mt-3 h-2.5 w-full max-w-72 overflow-hidden rounded-full bg-black/30" aria-hidden="true">
+              <div
+                className="progress-shimmer h-full rounded-full transition-[width] duration-300"
+                style={{ width: `${Math.max(4, poseState.percent)}%` }}
+              />
+            </div>
+            <div className="mt-4 flex flex-col gap-2">
+              <button type="button" onClick={onDemo} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black">
+                كمّل بالوضع التجريبي بدون كاميرا
+              </button>
             </div>
           </div>
         )}
         {camState === "error" && (
-          <div className="absolute inset-0 grid place-items-center bg-black/55 p-6 text-center">
-            <div>
-              <p className="text-lg font-black text-[var(--bad)]">الكاميرا ما اشتغلت</p>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{camError}</p>
-              <div className="mt-4 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => { unlockVoice(); setCamAttempt((n) => n + 1); }}
-                  className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]"
-                >
-                  جرّب الكاميرا مرة ثانية
-                </button>
-                <button
-                  type="button"
-                  onClick={onDemo}
-                  className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black"
-                >
-                  كمّل بالوضع التجريبي بدون كاميرا
-                </button>
-                <button type="button" onClick={onExit} className="px-5 py-2 font-bold text-[var(--dim)]">
-                  ارجع للرئيسية
-                </button>
-              </div>
+          <div className="absolute inset-x-3 bottom-3 max-h-[52%] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)]/95 p-4 text-center shadow-2xl backdrop-blur-sm">
+            <p className="text-lg font-black text-[var(--bad)]">{cameraLive ? "مدرب التتبع ما كمّل" : "الكاميرا ما اشتغلت"}</p>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{camError}</p>
+            {poseState.totalBytes > 0 && poseState.percent > 0 && poseState.percent < 100 && (
+              <p className="mt-2 text-sm font-black" dir="ltr">
+                {poseState.percent}% · {(poseState.loadedBytes / 1048576).toFixed(1)} / {(poseState.totalBytes / 1048576).toFixed(1)} MB
+              </p>
+            )}
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={retryCamera}
+                className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]"
+              >
+                {cameraLive ? "كمّل تجهيز المدرب" : "جرّب الكاميرا مرة ثانية"}
+              </button>
+              <button
+                type="button"
+                onClick={onDemo}
+                className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-black"
+              >
+                كمّل بالوضع التجريبي بدون كاميرا
+              </button>
+              <button type="button" onClick={onExit} className="px-5 py-2 font-bold text-[var(--dim)]">
+                ارجع للرئيسية
+              </button>
             </div>
           </div>
         )}
@@ -3303,9 +3365,11 @@ function Stage({
             مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك
           </div>
         )}
-        {paused && (
-          <div className="absolute inset-0 grid place-items-center bg-black/60">
-            <p className="text-3xl font-black">استراحة</p>
+        {paused && (mode === "demo" || camState === "ready") && (
+          // Small pill only: the old full-stage "استراحة" overlay sat on
+          // top of error/loading buttons and darkened the whole video.
+          <div className="pointer-events-none absolute inset-x-0 top-[7rem] mx-auto w-fit rounded-full bg-black/65 px-5 py-2 text-base font-black backdrop-blur-sm" role="status">
+            استراحة
           </div>
         )}
       </div>
@@ -3367,8 +3431,9 @@ function Stage({
         <button
           type="button"
           onClick={togglePause}
+          disabled={mode !== "demo" && camState !== "ready"}
           aria-label={paused ? "كمّل التدريب" : "استراحة"}
-          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold"
+          className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-3 font-bold disabled:opacity-40"
         >
           {paused ? "▶ كمّل" : "⏸ وقف"}
         </button>

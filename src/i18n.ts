@@ -371,6 +371,13 @@ export const EN: Record<string, string> = {
     "The camera stopped suddenly. Another app may have taken it or the system stopped it. Tap Try the camera again or continue in demo mode.",
   "الكاميرا اشتغلت، بس نموذج تتبع الجسم ما نزّل. تأكد من الإنترنت أول مرة واضغط «جرّب الكاميرا مرة ثانية»، أو كمّل بالوضع التجريبي بدون كاميرا.":
     "The camera works, but the body-tracking model did not download. Check your internet the first time and tap Try the camera again, or continue in demo mode without camera.",
+  "عم ننزّل مدرب تتبع الجسم…": "Downloading the body-tracking coach…",
+  "مدرب التتبع ما كمّل": "The tracking coach did not finish",
+  "كمّل تجهيز المدرب": "Continue preparing the coach",
+  "الكاميرا شغالة، ومدرب التتبع لسه عم يجهّز بالخلفية. اضغط «كمّل تجهيز المدرب» وبيكمل من محل ما وصل، بدون إعادة تنزيل.":
+    "The camera works and the tracking coach is still preparing in the background. Tap Continue preparing the coach and it resumes where it reached, without re-downloading.",
+  "الكاميرا شغالة، بس تنزيل مدرب التتبع ما كمّل. تأكد من الإنترنت واضغط «كمّل تجهيز المدرب»، واللي نزّل بينحفظ وما بينعاد.":
+    "The camera works, but downloading the tracking coach did not finish. Check your internet and tap Continue preparing the coach; what already downloaded is saved and will not repeat.",
   "عم نفتح الكاميرا الأمامية…": "Opening the front camera…",
   "الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…": "Camera is on. Preparing the body-tracking coach…",
   "عم ننزّل نموذج تتبع الجسم… أول مرة بس بياخد وقت": "Downloading the body-tracking model… first time only takes a while",
