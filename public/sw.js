@@ -1,6 +1,8 @@
 // NIVALIA service worker: app shell cache so Android can install the PWA.
-// Network-first for pages/API so training data is never stale.
-const CACHE = "nivalia-v1";
+// Network-first for pages/API so training data is never stale. The pose
+// model + wasm are immutable versioned files: cache-first so preparing the
+// tracking coach is fast after the first download.
+const CACHE = "nivalia-v2";
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"])).then(() => self.skipWaiting()));
 });
@@ -10,6 +12,22 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.pathname.includes("/api/")) return;
+  const isModelAsset =
+    (url.hostname === "cdn.jsdelivr.net" && url.pathname.includes("@mediapipe/tasks-vision")) ||
+    (url.hostname === "storage.googleapis.com" && url.pathname.includes("pose_landmarker"));
+  if (isModelAsset) {
+    e.respondWith(
+      caches.match(e.request).then((hit) =>
+        hit ||
+        fetch(e.request).then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => undefined);
+          return res;
+        })
+      )
+    );
+    return;
+  }
   e.respondWith(
     fetch(e.request).then((res) => {
       const copy = res.clone();

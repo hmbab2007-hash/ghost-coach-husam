@@ -373,6 +373,10 @@ export const EN: Record<string, string> = {
     "The camera works, but the body-tracking model did not download. Check your internet the first time and tap Try the camera again, or continue in demo mode without camera.",
   "عم نفتح الكاميرا الأمامية…": "Opening the front camera…",
   "الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…": "Camera is on. Preparing the body-tracking coach…",
+  "عم ننزّل نموذج تتبع الجسم… أول مرة بس بياخد وقت": "Downloading the body-tracking model… first time only takes a while",
+  "عم نشغّل مدرب تتبع الجسم…": "Starting the body-tracking coach…",
+  "عم نجهّز من": "Preparing for",
+  "ثانية": "seconds",
   // stage
   "› خروج": "‹ Exit",
   "وضع تجريبي": "Demo mode",

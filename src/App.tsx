@@ -1754,7 +1754,9 @@ async function requestFrontCamera(): Promise<MediaStream> {
   // Front camera first, widest natural frame (no forced crop/zoom on iPhone).
   // Fallbacks only for devices that reject a constraint set.
   const attempts: MediaStreamConstraints[] = [
-    { video: { facingMode: { ideal: "user" } }, audio: false },
+    // Ask for a proper HD frame: Safari's bare default can be a low,
+    // underexposed 640x480 stream, far darker than the native camera app.
+    { video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } }, audio: false },
     { video: { facingMode: "user" }, audio: false },
     { video: true, audio: false },
   ];
@@ -1768,6 +1770,51 @@ async function requestFrontCamera(): Promise<MediaStream> {
     }
   }
   throw lastError ?? new Error("camera failed");
+}
+
+// One shared model load for the whole session: retries and later exercises
+// reuse the in-flight/finished load instead of starting a second competing
+// download+compile on the phone (which made "preparing" hang). A failed
+// load clears the cache so the retry button really retries.
+let poseLandmarkerPromise: Promise<PoseLandmarker> | null = null;
+function loadPoseLandmarker(onStage: (stage: string) => void): Promise<PoseLandmarker> {
+  if (poseLandmarkerPromise) return poseLandmarkerPromise;
+  const load = (async () => {
+    onStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
+    const vision = await withTimeout(import("@mediapipe/tasks-vision"), 20000, "model timeout");
+    onStage("عم ننزّل نموذج تتبع الجسم… أول مرة بس بياخد وقت");
+    const fileset = await withTimeout(vision.FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
+    ), 25000, "model timeout");
+    const makeLandmarker = (delegate: "GPU" | "CPU") =>
+      vision.PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          delegate,
+        },
+        runningMode: "VIDEO",
+        numPoses: 1,
+      });
+    // iOS Safari's GPU delegate is the usual hang; CPU lite is reliable on
+    // iPhone XR. Elsewhere GPU first. Either way the other is the fallback.
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const order: ("GPU" | "CPU")[] = isIOS ? ["CPU", "GPU"] : ["GPU", "CPU"];
+    let lastError: unknown = null;
+    for (const delegate of order) {
+      try {
+        onStage("عم نشغّل مدرب تتبع الجسم…");
+        return await withTimeout(makeLandmarker(delegate), 25000, "model timeout");
+      } catch (err) { lastError = err; }
+    }
+    throw lastError ?? new Error("model failed");
+  })();
+  poseLandmarkerPromise = load.catch((err) => {
+    poseLandmarkerPromise = null;
+    throw err;
+  });
+  return poseLandmarkerPromise;
 }
 
 function Setup({
@@ -2130,6 +2177,12 @@ function Stage({
   const [camError, setCamError] = useState("");
   const [camAttempt, setCamAttempt] = useState(0);
   const [camStage, setCamStage] = useState("عم نفتح الكاميرا الأمامية…");
+  const [camWaitSec, setCamWaitSec] = useState(0);
+  useEffect(() => {
+    if (camState !== "loading") { setCamWaitSec(0); return; }
+    const t = window.setInterval(() => setCamWaitSec((s) => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [camState, camAttempt]);
   const [demoErrors, setDemoErrors] = useState(true);
   const demoErrorsRef = useRef(true);
   const [demoWrong, setDemoWrong] = useState(false);
@@ -2197,8 +2250,15 @@ function Stage({
   useEffect(() => {
     if (mode === "demo") return;
     let cancelled = false;
+    let cameraLive = false;
     setCamState("loading");
     setCamStage("عم نفتح الكاميرا الأمامية…");
+    // Model downloads/compiles in parallel with opening the camera, not
+    // after it: sequential loading was most of the "preparing" wait.
+    const modelPromise = loadPoseLandmarker((stage) => {
+      if (!cancelled && cameraLive) setCamStage(stage);
+    });
+    modelPromise.catch(() => undefined);
     (async () => {
       let stream: MediaStream;
       try {
@@ -2223,6 +2283,17 @@ function Stage({
         if (track && caps?.zoom) {
           await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] }).catch(() => undefined);
         }
+        // Continuous auto-exposure/white-balance/focus where the browser
+        // exposes them, so the preview matches the native camera's light.
+        if (track) {
+          await track.applyConstraints({
+            advanced: [{
+              exposureMode: "continuous",
+              whiteBalanceMode: "continuous",
+              focusMode: "continuous",
+            } as MediaTrackConstraintSet],
+          }).catch(() => undefined);
+        }
         const video = videoRef.current;
         if (video) {
           video.muted = true;
@@ -2243,26 +2314,11 @@ function Stage({
       if (cancelled) return;
       // Camera is live from here. Model loading is a separate stage so a
       // slow/failed model never reads as "the camera does not work".
+      cameraLive = true;
       setCamStage("الكاميرا اشتغلت. عم نجهّز مدرب تتبع الجسم…");
       try {
-        const vision = await withTimeout(import("@mediapipe/tasks-vision"), 20000, "model timeout");
-        const fileset = await withTimeout(vision.FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm",
-        ), 25000, "model timeout");
-        const makeLandmarker = (delegate: "GPU" | "CPU") =>
-          vision.PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath:
-                "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-              delegate,
-            },
-            runningMode: "VIDEO",
-            numPoses: 1,
-          });
-        let landmarker;
-        try { landmarker = await withTimeout(makeLandmarker("GPU"), 25000, "model timeout"); }
-        catch { landmarker = await withTimeout(makeLandmarker("CPU"), 25000, "model timeout"); }
-        if (cancelled) { landmarker.close(); return; }
+        const landmarker = await modelPromise;
+        if (cancelled) return;
         landmarkerRef.current = landmarker;
         setCamState("ready");
         if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
@@ -2276,7 +2332,8 @@ function Stage({
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
-      landmarkerRef.current?.close();
+      // The landmarker is the shared session singleton: never close it here,
+      // or the next attempt/exercise would reuse a closed model.
       landmarkerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2985,7 +3042,7 @@ function Stage({
             muted
             autoPlay
             aria-label="صورة الكاميرا"
-            className="absolute inset-0 h-full w-full -scale-x-100 object-contain opacity-85"
+            className="absolute inset-0 h-full w-full -scale-x-100 object-contain opacity-100"
           />
         )}
         {mode === "demo" && (
@@ -3187,16 +3244,23 @@ function Stage({
         )}
 
         {camState === "loading" && (
-          <div className="absolute inset-0 grid place-items-center bg-black/70 p-6 text-center">
+          // Compact bottom card only: a full-stage black overlay over the
+          // video was darkening the live camera to a quarter of its light.
+          <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/55 p-4 text-center backdrop-blur-sm">
             <div>
-              <p className="ghost-pulse text-xl font-black text-[var(--accent)]">{camStage}</p>
-              <p className="mt-2 text-sm text-[var(--dim)]">
+              <p className="ghost-pulse text-lg font-black text-[var(--accent)]">{camStage}</p>
+              <p className="mt-1 text-sm text-white/80">
                 إذا طلب الآيفون إذن الكاميرا، اختر «سماح». أول مرة بينزّل نموذج تتبع الجسم، بعدها بيصير أسرع.
               </p>
-              <div className="mx-auto mt-4 h-2 w-56 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+              {camWaitSec >= 4 && (
+                <p className="mt-1 text-xs font-bold text-white/70">
+                  <span>عم نجهّز من</span> {camWaitSec} <span>ثانية</span>
+                </p>
+              )}
+              <div className="mx-auto mt-3 h-2 w-56 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
                 <div className="progress-shimmer h-full w-2/3 rounded-full" />
               </div>
-              <div className="mt-5 flex flex-col gap-2">
+              <div className="mt-4 flex flex-col gap-2">
                 <button type="button" onClick={() => { unlockVoice(); pendingCameraStream?.getTracks().forEach((t) => t.stop()); pendingCameraStream = null; setCamAttempt((n) => n + 1); }} className="rounded-[var(--radius)] bg-[var(--accent)] px-5 py-3 font-black text-[var(--on-accent)]">
                   جرّب الكاميرا مرة ثانية
                 </button>
@@ -3208,7 +3272,7 @@ function Stage({
           </div>
         )}
         {camState === "error" && (
-          <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center">
+          <div className="absolute inset-0 grid place-items-center bg-black/55 p-6 text-center">
             <div>
               <p className="text-lg font-black text-[var(--bad)]">الكاميرا ما اشتغلت</p>
               <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">{camError}</p>
