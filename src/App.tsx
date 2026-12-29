@@ -146,7 +146,7 @@ const EXERCISES: Exercise[] = [
   },
 ];
 
-const ENC = ["ممتاز!", "هيك الصح!", "قوي!", "كمّل هيك!", "وحش!"];
+const ENC = ["ممتاز!", "هيك الصح!", "قوي!", "كمّل هيك!", "وحش!", "برافو!", "ثابت!", "نظيف!", "قدها!", "روعة!"];
 
 const TEACH_LINES: Record<string, string[]> = {
   squat: [
@@ -240,7 +240,7 @@ function unlockVoice() {
       if (gen !== clipGeneration || !currentClip || voicePlaying) return;
       currentClip.pause(); currentClip.currentTime = 0; currentClip.muted = false; currentClip.volume = 1;
     }).catch(() => { if (currentClip) currentClip.muted = false; });
-    for (const k of ["ممتاز!","هيك الصح!","قوي!","كمّل هيك!","وحش!"]) {
+    for (const k of ENC) {
       const u = clipUrl(k); if (u) { const a = new Audio(u); a.preload = "auto"; }
     }
   } catch { /* ignore */ }
@@ -248,7 +248,7 @@ function unlockVoice() {
 
 function clipKeyFor(text: string): string | null {
   if (hasClip(text)) return text;
-  const praise = text.match(/^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)\s*\d+/);
+  const praise = text.match(/^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!|برافو!|ثابت!|نظيف!|قدها!|روعة!)\s*\d+/);
   if (praise?.[1]) return praise[1];
   if (/^ثابت!/.test(text)) return "ثابت!";
   if (/^سلسلة \d+!/.test(text)) return "سلسلة قوية! الإيقاع صار أسرع، ورجينا قوتك";
@@ -1811,6 +1811,12 @@ const poseLoader = createPoseLoader<PoseLandmarker>({
         },
         runningMode: "VIDEO",
         numPoses: 1,
+        // Lower than defaults (0.5): a real body in ordinary room light
+        // must be found and kept, not dropped frame after frame. The
+        // anatomy/stability person gate still rejects empty-room noise.
+        minPoseDetectionConfidence: 0.35,
+        minPosePresenceConfidence: 0.35,
+        minTrackingConfidence: 0.35,
       });
     if (isIOS) return make("CPU");
     try {
@@ -2501,7 +2507,7 @@ function Stage({
           : exercise.id;
         pts = demoPoseAt(demoId, eng.cycle, demoErrorsRef.current);
       } else if (landmarkerRef.current && videoRef.current && videoRef.current.readyState >= 2) {
-        if (now - lastDetectRef.current > (graphics === "smooth" ? 55 : graphics === "medium" ? 33 : 16)) {
+        if (now - lastDetectRef.current > (graphics === "smooth" ? 40 : graphics === "medium" ? 25 : 16)) {
           lastDetectRef.current = now;
           try {
             const res = landmarkerRef.current.detectForVideo(videoRef.current, now);
@@ -2526,8 +2532,10 @@ function Stage({
                 ? raw.map((p, i) => {
                     const q = prevSmooth[i] ?? p;
                     return {
-                      x: q.x + (p.x - q.x) * 0.55,
-                      y: q.y + (p.y - q.y) * 0.55,
+                      // Adaptive: slow joints smoothed, fast limbs
+                      // (dabke lift/stomp) followed closely.
+                      x: q.x + (p.x - q.x) * Math.min(0.88, 0.45 + Math.hypot(p.x - q.x, p.y - q.y) * 3),
+                      y: q.y + (p.y - q.y) * Math.min(0.88, 0.45 + Math.hypot(p.x - q.x, p.y - q.y) * 3),
                       visibility: p.visibility,
                     };
                   })
@@ -3567,16 +3575,16 @@ function classifyActivity(samples: ActivitySample[]): Activity {
   for (let i = 1; i < samples.length; i++) {
     const a = samples[i - 1]?.ankleDiff ?? 0;
     const b = samples[i]?.ankleDiff ?? 0;
-    if (Math.abs(a) > 0.035 && Math.abs(b) > 0.035 && Math.sign(a) !== Math.sign(b)) {
+    if (Math.abs(a) > 0.025 && Math.abs(b) > 0.025 && Math.sign(a) !== Math.sign(b)) {
       signChanges++;
     }
   }
   if (horizontalShare > 0.45) {
     return elbowRange > 18 ? "pushup" : "plank";
   }
-  if (signChanges >= 1 && ankleRange > 0.04 && kneeRange < 90) return "dabke";
-  if (kneeRange > 16 && hipRange > 0.015) {
-    return asymAvg > 30 ? "lunge" : "squat";
+  if (signChanges >= 1 && ankleRange > 0.03 && kneeRange < 95) return "dabke";
+  if (kneeRange > 13 && hipRange > 0.01) {
+    return asymAvg > 26 ? "lunge" : "squat";
   }
   if (kneeRange < 9 && elbowRange < 9 && hipRange < 0.012 && ankleRange < 0.03) {
     return "still";
@@ -3665,8 +3673,8 @@ function evaluate(
         hooks.noteError("ظهرك مستقيم، لا تميل لقدام");
       }
     }
-    if (eng.phase === "up" && angle < 152) eng.phase = "down";
-    if (eng.phase === "down" && angle > 162) {
+    if (eng.phase === "up" && angle < 155) eng.phase = "down";
+    if (eng.phase === "down" && angle > 160) {
       eng.phase = "up";
       let quality = eng.minAngle <= 95 ? 100 : eng.minAngle <= 115 ? 88 : eng.minAngle <= 132 ? 74 : 60;
       if (eng.minAngle > 128) hooks.noteError("انزل أكثر، النزول ناقص");
@@ -3685,8 +3693,8 @@ function evaluate(
       ok = false;
       hooks.noteError("نزّل خصرك شوي، لا ترفعه زيادة");
     }
-    if (eng.phase === "up" && angle < 140) eng.phase = "down";
-    if (eng.phase === "down" && angle > 152) {
+    if (eng.phase === "up" && angle < 145) eng.phase = "down";
+    if (eng.phase === "down" && angle > 150) {
       eng.phase = "up";
       let quality = eng.minAngle <= 90 ? 100 : eng.minAngle <= 110 ? 88 : eng.minAngle <= 125 ? 72 : 60;
       if (eng.minAngle > 122) hooks.noteError("انزل أكثر بصدرك، النزول ناقص");
@@ -3721,8 +3729,8 @@ function evaluate(
     const ankleR = p(LM.ankleR);
     const bodyH = Math.max(0.25, ankleMid.y - shoulderMid.y);
     const liftThreshold = Math.max(
-      0.018,
-      bodyH * (exercise.id === "dabke-basic" ? 0.04 : 0.065),
+      0.014,
+      bodyH * (exercise.id === "dabke-basic" ? 0.032 : 0.05),
     );
     const kneeDiff = p(LM.kneeL).y - p(LM.kneeR).y;
     const liftDiff =
@@ -3731,8 +3739,8 @@ function evaluate(
         : kneeDiff * 1.25;
     const leftLifted = liftDiff < -liftThreshold;
     const rightLifted = liftDiff > liftThreshold;
-    const crossed = ankleL.x > ankleR.x - 0.07;
-    const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.1;
+    const crossed = ankleL.x > ankleR.x - 0.09;
+    const stanceWide = Math.abs(ankleR.x - ankleL.x) > 0.085;
     if (count >= 6 && rightLifted) eng.stepLiftSeen = true;
     const countDone =
       count === 0 || count === 2
@@ -3805,7 +3813,7 @@ function evaluate(
       eng.stepFirstLiftFrac = -1;
       eng.stepLiftSeen = false;
     }
-    const partialMove = Math.abs(liftDiff) > liftThreshold * 0.55 || crossed || stanceWide;
+    const partialMove = Math.abs(liftDiff) > liftThreshold * 0.45 || crossed || stanceWide;
     if (countDone || (exercise.id === "dabke-basic" && partialMove && !wrongFoot)) {
       if (!eng.stepGood) eng.stepFirstLiftFrac = stepFrac;
       eng.stepGood = true;

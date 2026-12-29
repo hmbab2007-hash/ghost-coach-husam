@@ -48,7 +48,8 @@ test("empty room: no pose and noise poses never pass", () => {
 
 test("dark / unclear: low or missing visibility never passes", () => {
   assert.equal(checkPerson(person(0.4)).ok, false);
-  assert.equal(checkPerson(person(0.6)).ok, false);
+  assert.equal(checkPerson(person(0.55)).ok, false);
+  assert.equal(checkPerson(person(0.65)).ok, true); // ordinary room, moderate confidence
   const noVis = person().map(({ x, y }) => ({ x, y })); // visibility missing
   assert.equal(checkPerson(noVis).ok, false);
   assert.equal(lightAllowsCounting(null), false);
@@ -74,8 +75,10 @@ test("stability: needs sustained presence; one bad frame resets", () => {
     stable = st.update(checkPerson(person(0.92, Math.sin(i) * 0.004)), person(0.92), i * 66);
   }
   assert.equal(stable, true);
-  // Person leaves / lights go out: instantly not stable.
+  // Person leaves: one dropped frame = not counting (grace), second = reset.
   assert.equal(st.update(checkPerson(null), null, 2000), false);
+  assert.equal(st.update(checkPerson(null), null, 2066), false);
+  assert.equal(st.update(checkPerson(person(0.92)), person(0.92), 2132), false);
   // A single confident noise frame can never become stable.
   const st2 = new PersonStability();
   assert.equal(st2.update(checkPerson(person(0.95)), person(0.95), 0), false);

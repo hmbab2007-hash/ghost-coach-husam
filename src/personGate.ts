@@ -41,9 +41,9 @@ export function checkPerson(pts: Pt[] | null | undefined, horizontal = false): P
   }
   const vis = core.map((p) => p.visibility ?? 0);
   const confidence = vis.reduce((a, b) => a + b, 0) / vis.length;
-  const strongCount = vis.filter((v) => v >= 0.55).length;
-  const mustOk = MUST.every((i) => (pts[i]?.visibility ?? 0) >= 0.6);
-  if (!mustOk || strongCount < 11 || confidence < 0.68) {
+  const strongCount = vis.filter((v) => v >= 0.5).length;
+  const mustOk = MUST.every((i) => (pts[i]?.visibility ?? 0) >= 0.5);
+  if (!mustOk || strongCount < 9 || confidence < 0.6) {
     return { ok: false, confidence, reason: "low-visibility" };
   }
 
@@ -75,12 +75,12 @@ export function checkPerson(pts: Pt[] | null | undefined, horizontal = false): P
     const r = segLens[i * 2 + 1] ?? 0;
     // Compare upper-vs-lower segment on the same side loosely, and the
     // mirrored pair across sides.
-    return l >= 0.035 && l <= 0.5 && r >= 0.035 && r <= 0.5;
+    return l >= 0.025 && l <= 0.55 && r >= 0.025 && r <= 0.55;
   });
   const pairRatio = (a: number, b: number) => {
     const x = segLens[a] ?? 0;
     const y = segLens[b] ?? 0;
-    return x > 0 && y > 0 && Math.max(x, y) / Math.min(x, y) <= 2.4;
+    return x > 0 && y > 0 && Math.max(x, y) / Math.min(x, y) <= 2.8;
   };
   const mirrored = pairRatio(0, 2) && pairRatio(1, 3) && pairRatio(4, 6) && pairRatio(5, 7);
 
@@ -90,20 +90,20 @@ export function checkPerson(pts: Pt[] | null | undefined, horizontal = false): P
   const ankleMid = mid(ankL, ankR);
   const ordered = horizontal
     ? true
-    : pts[LM.nose]!.y < shoulderMid.y + 0.03 &&
-      shoulderMid.y < hipMid.y - 0.03 &&
-      hipMid.y < kneeMid.y + 0.07 &&
-      kneeMid.y < ankleMid.y - 0.02;
+    : pts[LM.nose]!.y < shoulderMid.y + 0.06 &&
+      shoulderMid.y < hipMid.y - 0.015 &&
+      hipMid.y < kneeMid.y + 0.1 &&
+      kneeMid.y < ankleMid.y;
 
   const plausible =
-    shoulderW >= 0.05 && shoulderW <= 0.7 &&
-    hipW >= 0.03 && hipW <= 0.6 &&
-    torso >= 0.07 && torso <= 0.6 &&
-    legL >= 0.16 && legR >= 0.16 &&
+    shoulderW >= 0.04 && shoulderW <= 0.75 &&
+    hipW >= 0.025 && hipW <= 0.65 &&
+    torso >= 0.055 && torso <= 0.65 &&
+    legL >= 0.13 && legR >= 0.13 &&
     symmetric && mirrored && ordered &&
     (horizontal
-      ? bodyW >= 0.32 && bodyH >= 0.1
-      : bodyH >= 0.34 && bodyH <= 1.05 && bodyW >= 0.08);
+      ? bodyW >= 0.28 && bodyH >= 0.08
+      : bodyH >= 0.3 && bodyH <= 1.08 && bodyW >= 0.07);
   if (!plausible) return { ok: false, confidence, reason: "implausible-body" };
   return { ok: true, confidence, reason: "ok" };
 }
@@ -169,7 +169,7 @@ export function assessLight(
   stats: LightStats | null,
   personConfidence = 0,
 ): LightAssessment {
-  const clearBody = personConfidence >= 0.68;
+  const clearBody = personConfidence >= 0.6;
   if (!stats) return { ok: clearBody, state: "unknown" };
   // Lens covered / pitch black: nothing can be seen, whatever the
   // landmarks claim.
@@ -186,7 +186,7 @@ export function assessLight(
 
 /** Back-compat mean-only check, recalibrated to normal-room light. */
 export function lightAllowsCounting(avgLum: number | null, personConfidence = 0): boolean {
-  if (avgLum === null) return personConfidence >= 0.68;
+  if (avgLum === null) return personConfidence >= 0.6;
   return assessLight(
     { avg: avgLum, p50: avgLum, p75: avgLum, p90: avgLum, litFrac: avgLum > 90 ? 1 : 0 },
     personConfidence,
@@ -202,15 +202,22 @@ export class PersonStability {
   private goodSince = 0;
   private goodFrames = 0;
   private lastCentroid: Pt | null = null;
+  private missed = 0;
   stable = false;
 
   update(check: PersonCheck, pts: Pt[] | null, now: number): boolean {
     if (!check.ok || !pts) {
-      this.reset();
+      // One dropped frame (motion blur / occlusion) must not wipe a
+      // stable track, but nothing counts while unseen: stable=false
+      // during the grace frame, full reset on the second miss.
+      this.missed++;
+      if (this.missed >= 2 || this.goodFrames === 0) this.reset();
+      else this.stable = false;
       return false;
     }
+    this.missed = 0;
     const centroid = mid(pts[LM.shoulderL]!, pts[LM.hipR]!);
-    if (this.lastCentroid && dist(centroid, this.lastCentroid) > 0.2) {
+    if (this.lastCentroid && dist(centroid, this.lastCentroid) > 0.26) {
       // Teleporting body = landmark noise, not a person moving.
       this.goodSince = now;
       this.goodFrames = 1;
@@ -218,13 +225,14 @@ export class PersonStability {
     } else {
       if (this.goodFrames === 0) this.goodSince = now;
       this.goodFrames++;
-      this.stable = this.goodFrames >= 8 && now - this.goodSince >= 500;
+      this.stable = this.goodFrames >= 6 && now - this.goodSince >= 350;
     }
     this.lastCentroid = centroid;
     return this.stable;
   }
 
   reset() {
+    this.missed = 0;
     this.goodSince = 0;
     this.goodFrames = 0;
     this.lastCentroid = null;

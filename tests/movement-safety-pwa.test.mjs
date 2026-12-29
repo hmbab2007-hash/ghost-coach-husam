@@ -27,7 +27,7 @@ test("voice never cuts mid-sentence, even urgent", () => {
 
 test("partial slow human movement still counts", () => {
   assert.match(app, /gateClosed = wrongConfirmed \|\| detected === "still" \|\| !hasMovedRef\.current/);
-  assert.match(app, /angle < 152/);
+  assert.match(app, /angle < 155/);
   assert.match(app, /partialMove/);
   assert.match(pose, /hold start \+ peak poses/);
 });
