@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
-Sitemap: https://ghost-coach-husam.vercel.app/sitemap.xml
+Sitemap: https://nivalia.duckdns.org/sitemap.xml
 
 
 
