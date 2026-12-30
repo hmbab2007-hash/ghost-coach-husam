@@ -31,14 +31,29 @@ export interface GhostFit {
   fitted: boolean;
 }
 
+// Husam (2026-12-30): the ghost must NOT chase his body or shake with
+// the camera. It stands fixed, centered and slightly low on screen,
+// at a suitable size, so he can simply watch and imitate it.
 export const DEFAULT_FIT: GhostFit = {
-  scale: 1,
+  scale: 0.82,
   anchorX: 0.5,
-  anchorY: 0.93,
+  anchorY: 0.97,
   ghostAnchorX: 0.5,
   ghostAnchorY: 0.93,
-  fitted: false,
+  fitted: true,
 };
+export const FIXED_FIT: GhostFit = { ...DEFAULT_FIT };
+export const FIXED_FIT_HORIZONTAL: GhostFit = {
+  scale: 0.88,
+  anchorX: 0.5,
+  anchorY: 0.9,
+  ghostAnchorX: 0.62,
+  ghostAnchorY: 0.75,
+  fitted: true,
+};
+export function fixedGhostFit(horizontal = false): GhostFit {
+  return horizontal ? FIXED_FIT_HORIZONTAL : FIXED_FIT;
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);

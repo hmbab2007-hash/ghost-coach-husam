@@ -16,7 +16,9 @@ import {
   type Pt,
 } from "./pose";
 import { analyzeLight, assessLight, checkPerson, PersonStability, type LightStats } from "./personGate";
-import { applyGhostFit, DEFAULT_FIT, distanceGuidance, measureGhostFit, smoothGhostFit, type GhostFit } from "./ghostFit";
+import { applyGhostFit, distanceGuidance, fixedGhostFit, type GhostFit } from "./ghostFit";
+import { VoiceGate } from "./voicePolicy.mjs";
+import { MovementTracker, metrics as movementMetrics, isPushupPose, isPlankPose, isStandingPose } from "./movementGate.mjs";
 import { createPoseLoader, downloadPoseAssets, PoseTimeoutError, POSE_WASM_BASE, type PoseLoaderState } from "./poseLoader";
 import { buildWeeklyLog, formatDuration } from "./weeklyLog";
 import { buildWeeklyPlan } from "./weeklyPlan";
@@ -266,7 +268,7 @@ function playNextVoice() {
   const now = Date.now();
   // Drop stale praise/normal lines instead of letting them pile up and
   // talk over the lesson minutes later. Teach lines never expire.
-  while (voiceQueue.length && ((voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) || (voiceQueue[0]?.priority === "event" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 25000))) voiceQueue.shift();
+  while (voiceQueue.length && ((voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) || (voiceQueue[0]?.priority === "event" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 12000))) voiceQueue.shift();
   const item = voiceQueue.shift();
   if (!item) return;
   currentVoice = item;
@@ -340,9 +342,12 @@ function speak(text: string, interrupt = false, priority: VoicePriority = "norma
   } else if (priority === "event") {
     // Event paragraphs (3-5 sentences) wait behind teach lines and never
     // cut them; at most two wait, older ones expire in playNextVoice.
-    if (voiceQueue.some((q) => q.text === text)) return;
+    if (voiceQueue.some((q) => q.text === text) || currentVoice?.text === text) return;
+    // Anti-chatter: at most one event paragraph may wait; newer events
+    // replace nothing and are dropped instead of piling up speech.
+    if (voicePlaying && voiceQueue.some((q) => q.priority === "event")) return;
     voiceQueue.push(item);
-    while (voiceQueue.filter((q) => q.priority === "event").length > 2) {
+    while (voiceQueue.filter((q) => q.priority === "event").length > 1) {
       const idx = voiceQueue.findIndex((q) => q.priority === "event");
       if (idx < 0) break;
       voiceQueue.splice(idx, 1);
@@ -362,6 +367,23 @@ function speak(text: string, interrupt = false, priority: VoicePriority = "norma
     }
   }
   playNextVoice();
+}
+
+
+// Anti-chatter event speech: gate first (per-event + global gaps,
+// error persistence), only then draw a line from the shuffle bag so
+// blocked events never burn lines. Intro/start/finish are one-shot
+// milestones and bypass gaps, but still set the global clock.
+const voiceGate = new VoiceGate();
+function speakEvent(category: string, urgent = false) {
+  const now = Date.now();
+  const milestone = category === "intro" || category === "start" || category.startsWith("finish-");
+  if (!milestone && !voiceGate.canSpeak(category, now, { safety: urgent })) return false;
+  const text = pickEventVoice(category, prefs.voice, prefs.lang);
+  if (!text) return false;
+  voiceGate.markSpoken(category, now);
+  speak(text, urgent, urgent ? "urgent" : "event");
+  return true;
 }
 
 function stopSpeaking() {
@@ -2251,6 +2273,7 @@ interface EngineState {
   startedAt: number;
   elapsed: number;
   lastSpoken: Map<string, number>;
+  tracker: MovementTracker | null;
   finished: boolean;
 }
 
@@ -2283,6 +2306,7 @@ function freshEngine(tempoFactor = 1): EngineState {
     startedAt: performance.now(),
     elapsed: 0,
     lastSpoken: new Map(),
+    tracker: null,
     finished: false,
   };
 }
@@ -2342,7 +2366,7 @@ function Stage({
   const smoothPtsRef = useRef<Pt[] | null>(null);
   const lastDetectRef = useRef(0);
   const ghostAlphaRef = useRef(mode === "test" ? 0 : 0.9);
-  const ghostFitRef = useRef<GhostFit>(DEFAULT_FIT);
+  const ghostFitRef = useRef<GhostFit>(fixedGhostFit(false));
 
   const [paused, setPaused] = useState(false);
   const isDabke = exercise.kind === "steps";
@@ -2447,7 +2471,7 @@ function Stage({
       prevBest: mode === "demo" ? null : prevBest,
     };
     if (!mutedRef.current) {
-      speak(pickEventVoice(result.score >= 80 ? "finish-high" : "finish-low", prefs.voice), true, "event");
+      speakEvent(result.score >= 80 ? "finish-high" : "finish-low");
     }
     saveRef.current.mutate(result);
     onFinish(result);
@@ -2459,7 +2483,7 @@ function Stage({
     engineRef.current = freshEngine(speed);
     ghostAlphaRef.current = mode === "test" ? 0 : 0.9;
     setHud((h) => ({ ...h, reps: 0, score: 100, feedback: "من الأول! قلّد الشبح", feedbackKind: "info" }));
-    if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
+    if (!mutedRef.current) speakEvent("start");
   }, [mode, speed]);
 
   // ---- camera + model ------------------------------------------------------
@@ -2538,7 +2562,7 @@ function Stage({
         if (cancelled) return;
         landmarkerRef.current = landmarker;
         setCamState("ready");
-        if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
+        if (!mutedRef.current) speakEvent("intro");
       } catch (err) {
         if (cancelled) return;
         pausedRef.current = false;
@@ -2585,35 +2609,43 @@ function Stage({
           : /^(ممتاز!|هيك الصح!|قوي!|كمّل هيك!|وحش!)/.test(msg) ? "praise"
           : null;
         if (!category) return;
-        // Praise paragraph at milestones only, so the coach is not
-        // talking over every single rep; HUD still updates each rep.
+        // Anti-chatter (Husam): praise only every 10 reps; form
+        // corrections only after the same error repeats/persists
+        // (noteError owns that counting), never on a single mistake.
         if (category === "praise") {
           const n = Number(msg.match(/(\d+)/)?.[1] ?? 0);
-          if (n % 5 !== 0) return;
+          if (n === 0 || n % 10 !== 0) return;
+          speakEvent(category);
+        } else if (category === "streak") {
+          speakEvent(category);
         }
-        const now = performance.now();
-        const lastSaid = eng.lastSpoken.get(category) ?? 0;
-        const gap = category === "praise" || category === "streak" ? 16000 : 14000;
-        if (now - lastSaid > gap) {
-          eng.lastSpoken.set(category, now);
-          speak(pickEventVoice(category, prefs.voice), false, "event");
-        }
+        void eng;
       }
     };
 
     const noteError = (msg: string) => {
       const eng = engineRef.current;
-      const firstThisRep = eng.repErrors.size === 0;
+      const isNewThisRep = !eng.repErrors.has(msg);
       eng.repErrors.add(msg);
-      eng.errorCounts.set(msg, (eng.errorCounts.get(msg) ?? 0) + 1);
+      if (isNewThisRep) {
+        eng.errorCounts.set(msg, (eng.errorCounts.get(msg) ?? 0) + 1);
+      }
       sayFeedback(msg, "bad", false);
-      // Direct correction with safety warning, no praise before it.
-      if (firstThisRep && !mutedRef.current) {
-        const nowMs = performance.now();
-        const lastSafety = eng.lastSpoken.get("safety") ?? 0;
-        if (nowMs - lastSafety > 30000) {
-          eng.lastSpoken.set("safety", nowMs);
-          speak(pickEventVoice("correct:stop", prefs.voice), true, "urgent");
+      // Speak only when the same error repeats across reps/beats or
+      // persists; a single small mistake gets the on-screen hint only.
+      // Counted once per rep (isNewThisRep), not once per frame.
+      if (isNewThisRep && !mutedRef.current) {
+        const category =
+          /افتح ركبك/.test(msg) ? "correct:knees"
+          : /ظهرك|صدرك لفوق/.test(msg) ? "correct:back"
+          : /انزل أكثر/.test(msg) ? "correct:depth"
+          : /خصرك|خصر/.test(msg) ? "correct:hips"
+          : /رجل غلط|قطّع رجلك/.test(msg) ? "correct:dabke-leg"
+          : /تأخرت|متأخرة/.test(msg) ? "correct:dabke-timing"
+          : /ارفع ركبتك|ادقّ رجلك/.test(msg) ? "correct:dabke-lift"
+          : "correct:stop";
+        if (voiceGate.noteError(category, Date.now())) {
+          speakEvent(category, category === "correct:stop");
         }
       }
     };
@@ -2681,7 +2713,7 @@ function Stage({
           eng.lastStepIndex = -1;
           startedRef.current = true;
           setStarted(true);
-          if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
+          if (!mutedRef.current) speakEvent("start");
           setHud((h) => ({
             ...h,
             feedback: "دورك! ادقّ مع الشبح بسرعة طبيعية",
@@ -2804,13 +2836,9 @@ function Stage({
         }));
 
       // Framing coach + auto countdown for camera modes.
-      // Adaptive ghost: shrink/grow and move with the learner's real
-      // body in frame, so a distant (small) body still matches the
-      // ghost exactly. Holds its last fit if the person blips out.
-      if (mode !== "demo" && pts && personStableRef.current) {
-        const measured = measureGhostFit(pts, exercise.id === "pushup" || exercise.id === "plank");
-        if (measured) ghostFitRef.current = smoothGhostFit(ghostFitRef.current, measured, dt);
-      }
+      // Fixed ghost (Husam): centered, slightly low, never chases the
+      // body and never shakes with the camera.
+      ghostFitRef.current = fixedGhostFit(exercise.id === "pushup" || exercise.id === "plank");
       let framing: string | null = null;
       if (mode !== "demo" && pts && personStableRef.current) {
         const guide = distanceGuidance(pts, exercise.id === "pushup" || exercise.id === "plank");
@@ -2819,14 +2847,14 @@ function Stage({
         } else if (guide === "close") {
           framing = "إنت قريب كتير — ابعد خطوة وحدة";
         } else if (guide === "far") {
-          framing = "إنت بعيد كتير — قرّب شوي عشان أشوفك منيح، والشبح بيزبط حجمه عليك";
+          framing = "إنت بعيد كتير — قرّب شوي عشان أشوفك منيح";
         }
         if (framing && !mutedRef.current && !teachingRef.current) {
           const lastSaid = envSpokenRef.current.get(framing) ?? 0;
           if (now - lastSaid > 26000) {
             envSpokenRef.current.set(framing, now);
             const cat = framing.includes("بعيد") ? "framing:far" : framing.includes("قريب") ? "framing:close" : "framing:cut";
-            speak(pickEventVoice(cat, prefs.voice), false, "event");
+            speakEvent(cat);
           }
         }
         if (!startedRef.current && !pausedRef.current) {
@@ -2846,7 +2874,7 @@ function Stage({
               } else {
                 startedRef.current = true;
                 setStarted(true);
-                if (!mutedRef.current) speak(pickEventVoice("start", prefs.voice), true, "event");
+                if (!mutedRef.current) speakEvent("start");
               }
             }
           } else {
@@ -2954,7 +2982,7 @@ function Stage({
               if (now - lastSaid > 26000) {
                 envSpokenRef.current.set(hint, now);
                 const cat = hint.includes("تهتز") ? "env:shake" : hint.includes("مش منيحة") ? "env:dark" : hint.includes("قوية زيادة") ? "env:bright" : "env:tilt";
-                speak(pickEventVoice(cat, prefs.voice), false, "event");
+                speakEvent(cat);
               }
             }
           }
@@ -3026,7 +3054,7 @@ function Stage({
           sayFeedback("مش شايفك! قرّب من الكاميرا وشغّل ضو عشان أكمل معك", "info", false);
           if (!mutedRef.current) {
             const dark = envStateRef.current.lightState === "dark";
-            speak(pickEventVoice(dark ? "env:dark" : "framing:cut", prefs.voice), false, "event");
+            speakEvent(dark ? "env:dark" : "framing:cut");
           }
         }
       }
@@ -3078,14 +3106,14 @@ function Stage({
               : `أنا شايفك، ابدأ الحركة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "info", false);
             if (!mutedRef.current) {
-              speak(pickEventVoice(hasMovedRef.current ? `stopped:${exercise.id}` : "waiting", prefs.voice), false, "event");
+              speakEvent(hasMovedRef.current ? `stopped:${exercise.id}` : "waiting");
             }
           }
           if (wrongConfirmed && now - lastWrongWarnRef.current > 20000) {
             lastWrongWarnRef.current = now;
             const msg = `اللي بتعمله غلط، هاد ${ACTIVITY_NAMES[detected]}! اعمل التمرين المطلوب على الشاشة: ${exercise.name} مثل الشبح`;
             sayFeedback(msg, "bad", false);
-            if (!mutedRef.current) speak(pickEventVoice("safety", prefs.voice), true, "urgent");
+            if (!mutedRef.current) speakEvent("safety", true);
             eng.errorCounts.set(
               `عمل تمرين غلط بدل ${exercise.name}`,
               (eng.errorCounts.get(`عمل تمرين غلط بدل ${exercise.name}`) ?? 0) + 1,
@@ -3252,7 +3280,7 @@ function Stage({
         .then((landmarker) => {
           landmarkerRef.current = landmarker;
           setCamState("ready");
-          if (!mutedRef.current) speak(pickEventVoice("intro", prefs.voice), true, "event");
+          if (!mutedRef.current) speakEvent("intro");
         })
         .catch((err) => {
           setCamState("error");
@@ -3847,6 +3875,13 @@ function evaluate(
   };
 
   if (exercise.id === "squat" || exercise.id === "lunge") {
+    if (!eng.tracker) eng.tracker = new MovementTracker(exercise.id);
+    const gate = eng.tracker.update(pts, dt);
+    if (!gate.valid) {
+      // Not the real standing movement: cancel any partial rep.
+      eng.phase = "up"; eng.minAngle = 999;
+      return { ok: false, expectedSide };
+    }
     const kneeL = angleDeg(p(LM.hipL), p(LM.kneeL), p(LM.ankleL));
     const kneeR = angleDeg(p(LM.hipR), p(LM.kneeR), p(LM.ankleR));
     const angle = exercise.id === "squat" ? (kneeL + kneeR) / 2 : Math.min(kneeL, kneeR);
@@ -3869,8 +3904,8 @@ function evaluate(
         hooks.noteError("ظهرك مستقيم، لا تميل لقدام");
       }
     }
-    if (eng.phase === "up" && angle < 155) eng.phase = "down";
-    if (eng.phase === "down" && angle > 160) {
+    if (eng.phase === "up" && angle < 140) eng.phase = "down";
+    if (eng.phase === "down" && angle > 158 && gate.counted) {
       eng.phase = "up";
       let quality = eng.minAngle <= 95 ? 100 : eng.minAngle <= 115 ? 88 : eng.minAngle <= 132 ? 74 : 60;
       if (eng.minAngle > 128) hooks.noteError("انزل أكثر، النزول ناقص");
@@ -3878,6 +3913,14 @@ function evaluate(
       countRep(quality);
     }
   } else if (exercise.id === "pushup") {
+    if (!eng.tracker) eng.tracker = new MovementTracker(exercise.id);
+    const gate = eng.tracker.update(pts, dt);
+    if (!gate.valid) {
+      // Standing / random arm movement / camera shake: never a rep.
+      eng.phase = "up"; eng.minAngle = 999;
+      hooks.sayFeedback("اعمل ضغط حقيقي: جسمك أفقي مثل الشبح، انزل بصدرك واطلع", "bad", false);
+      return { ok: false, expectedSide };
+    }
     const elbowL = angleDeg(p(LM.shoulderL), p(LM.elbowL), p(LM.wristL));
     const elbowR = angleDeg(p(LM.shoulderR), p(LM.elbowR), p(LM.wristR));
     const angle = (elbowL + elbowR) / 2;
@@ -3889,8 +3932,8 @@ function evaluate(
       ok = false;
       hooks.noteError("نزّل خصرك شوي، لا ترفعه زيادة");
     }
-    if (eng.phase === "up" && angle < 145) eng.phase = "down";
-    if (eng.phase === "down" && angle > 150) {
+    if (eng.phase === "up" && angle < 128) eng.phase = "down";
+    if (eng.phase === "down" && angle > 152 && gate.counted) {
       eng.phase = "up";
       let quality = eng.minAngle <= 90 ? 100 : eng.minAngle <= 110 ? 88 : eng.minAngle <= 125 ? 72 : 60;
       if (eng.minAngle > 122) hooks.noteError("انزل أكثر بصدرك، النزول ناقص");
@@ -3899,6 +3942,10 @@ function evaluate(
     }
   } else if (exercise.id === "plank") {
     eng.totalTime += dt;
+    if (!isPlankPose(movementMetrics(pts))) {
+      hooks.sayFeedback("اعمل بلانك حقيقي: جسمك أفقي على كوعك مثل الشبح", "bad", false);
+      return { ok: false, expectedSide };
+    }
     if (sag > 0.065) {
       ok = false;
       hooks.noteError("خصرك نازل! ارفعه وخلي جسمك خط واحد");
@@ -3913,6 +3960,9 @@ function evaluate(
     }
     if (eng.goodTime >= hooks.target) hooks.onTargetReached();
   } else if (exercise.kind === "steps") {
+    if (!isStandingPose(movementMetrics(pts))) {
+      return { ok: false, expectedSide };
+    }
     // Real dabke 6-count: 1 cross left in front · 2 step right to the side ·
     // 3 cross left in front again · 4 step right · 5 lift/kick left · 6 stomp.
     // Ghazal (stage 3) = 6 basic counts + 3 strong right stomps = 9.

@@ -109,9 +109,9 @@ test("distance guidance: far is fine now, only too-small/too-close warn", () => 
   assert.equal(measureGhostFit(null), null);
 });
 
-test("stage wires the adaptive fit into ghost + dabke footprints", () => {
-  assert.match(app, /measureGhostFit\(pts/);
+test("stage wires the FIXED ghost (centered, slightly low, no chasing)", () => {
+  assert.doesNotMatch(app, /measureGhostFit|smoothGhostFit/);
+  assert.match(app, /fixedGhostFit\(exercise\.id === "pushup"/);
   assert.match(app, /applyGhostFit\(ghostPoseAt\(exercise\.id, eng\.cycle\), ghostFitRef\.current\)/);
-  assert.match(app, /ghostFitRef\.current\.anchorX \+ \(side === "right"/);
   assert.match(app, /distanceGuidance\(pts/);
 });

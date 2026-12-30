@@ -43,6 +43,9 @@ export function applyPrefsToDocument() {
 }
 
 export const EN: Record<string, string> = {
+  "إنت بعيد كتير — قرّب شوي عشان أشوفك منيح": "You are too far — step closer so I can see you well",
+  "اعمل ضغط حقيقي: جسمك أفقي مثل الشبح، انزل بصدرك واطلع": "Do a real push-up: body horizontal like the ghost, lower your chest and rise",
+  "اعمل بلانك حقيقي: جسمك أفقي على كوعك مثل الشبح": "Do a real plank: body horizontal on your elbows like the ghost",
   "نيفاليا": "Nivalia",
   "حمّل مهارة بجسمك": "Download a skill into your body",
   "NIVALIA · نيفاليا": "NIVALIA",

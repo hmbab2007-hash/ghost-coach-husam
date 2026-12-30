@@ -10,13 +10,13 @@ test("man voice speaks masculine, girl voice feminine", () => {
   assert.match(events, /أنا نيفاليا، مساعدك ومدربك هون/);
   assert.match(events, /أنا فخورة فيك/);
   assert.match(app, /prefs\.voice === "man" \? "أنا نيفاليا، مساعدك ومدربك هون\."/);
-  assert.match(app, /pickEventVoice\("intro", prefs\.voice\)/);
+  assert.match(app, /speakEvent\("intro"\)/);
 });
 
 test("wrong movement gets safety warning, no praise-then-correct", () => {
   assert.match(events, /بتضغط على مفاصلك وعضلاتك/);
   assert.match(events, /لا لا لا، وقّف شوي، هيك مش ممتاز ولا حاجة/);
-  assert.match(app, /pickEventVoice\("safety", prefs\.voice\)/);
+  assert.match(app, /speakEvent\("safety", true\)/);
   assert.match(app, /if \(eng\.repErrors\.size === 0\)/);
 });
 
@@ -25,9 +25,10 @@ test("voice never cuts mid-sentence, even urgent", () => {
   assert.match(app, /never cut a clip mid-sentence/);
 });
 
-test("partial slow human movement still counts", () => {
-  assert.match(app, /gateClosed = wrongConfirmed \|\| detected === "still" \|\| !hasMovedRef\.current/);
-  assert.match(app, /angle < 155/);
+test("strict movement gate: only real full movement counts", () => {
+  assert.match(app, /MovementTracker/);
+  assert.match(app, /angle < 140/);
+  assert.match(app, /angle < 128/);
   assert.match(app, /partialMove/);
   assert.match(pose, /hold start \+ peak poses/);
 });
