@@ -177,3 +177,13 @@ test("every movement: correct counts, wrong/random/still/shake/empty/dark do not
   assert.equal(pg.checkPerson(randomFrames(1)[0]).ok, false);
   console.log("movement table (correct counts):", JSON.stringify(table));
 });
+
+test("voice relevance: stale/context-changed lines dropped, tracking restored", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes("voiceQueue[0].context !== voiceContext"));
+  assert.match(app, /priority === "event" \? 4000/);
+  assert.match(app, /!urgent && !milestone && isVoiceBusy\(\)/);
+  assert.match(app, /minPoseDetectionConfidence: 0\.5/);
+  assert.match(app, /withTimeout\(make\("GPU"\)/);
+  assert.match(app, /\(p\.x - q\.x\) \* 0\.55/);
+});

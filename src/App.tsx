@@ -219,7 +219,8 @@ let voiceUnlocked = false;
 let clipGeneration = 0;
 
 type VoicePriority = "teach" | "event" | "normal" | "urgent";
-interface VoiceItem { text: string; priority: VoicePriority; enqueuedAt: number; resumeAt?: number }
+interface VoiceItem { text: string; priority: VoicePriority; enqueuedAt: number; resumeAt?: number; category?: string; context?: string; expiresAt?: number }
+let voiceContext = "";
 const voiceQueue: VoiceItem[] = [];
 let currentVoice: VoiceItem | null = null;
 let voicePlaying = false;
@@ -268,7 +269,11 @@ function playNextVoice() {
   const now = Date.now();
   // Drop stale praise/normal lines instead of letting them pile up and
   // talk over the lesson minutes later. Teach lines never expire.
-  while (voiceQueue.length && ((voiceQueue[0]?.priority === "normal" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 5000) || (voiceQueue[0]?.priority === "event" && now - (voiceQueue[0]?.enqueuedAt ?? now) > 12000))) voiceQueue.shift();
+  // Relevance gate: a queued line is spoken only while its exact event
+  // is still the current context and only within a few seconds. A late
+  // correction about a mistake that already ended is dropped, never
+  // recited from memory while the user is doing something else.
+  while (voiceQueue.length && ((voiceQueue[0]?.expiresAt ?? Infinity) < now || (voiceQueue[0]?.context && voiceQueue[0].context !== voiceContext))) voiceQueue.shift();
   const item = voiceQueue.shift();
   if (!item) return;
   currentVoice = item;
@@ -329,9 +334,10 @@ function playNextVoice() {
  * - interrupt=true from legacy callers means "important", not "cut now":
  *   it jumps ahead of normal lines but never cuts a teach line.
  */
-function speak(text: string, interrupt = false, priority: VoicePriority = "normal") {
+function speak(text: string, interrupt = false, priority: VoicePriority = "normal", category?: string) {
   if (!text.trim()) return;
-  const item: VoiceItem = { text, priority, enqueuedAt: Date.now() };
+  const ttl = priority === "urgent" ? 6000 : priority === "teach" ? 20000 : priority === "event" ? 4000 : 3000;
+  const item: VoiceItem = { text, priority, enqueuedAt: Date.now(), category, context: category ? voiceContext : undefined, expiresAt: Date.now() + ttl };
   if (priority === "urgent") {
     // Safety correction: never cut a clip mid-sentence. Drop stale
     // praise/event lines, let the current sentence finish cleanly, then
@@ -379,10 +385,14 @@ function speakEvent(category: string, urgent = false) {
   const now = Date.now();
   const milestone = category === "intro" || category === "start" || category.startsWith("finish-");
   if (!milestone && !voiceGate.canSpeak(category, now, { safety: urgent })) return false;
+  // Never queue a context event behind a long teach/event paragraph:
+  // by the time it played, the movement/problem would have changed.
+  if (!urgent && !milestone && isVoiceBusy()) return false;
   const text = pickEventVoice(category, prefs.voice, prefs.lang);
   if (!text) return false;
+  voiceContext = category;
   voiceGate.markSpoken(category, now);
-  speak(text, urgent, urgent ? "urgent" : "event");
+  speak(text, urgent, urgent ? "urgent" : "event", category);
   return true;
 }
 
@@ -2029,16 +2039,17 @@ const poseLoader = createPoseLoader<PoseLandmarker>({
         },
         runningMode: "VIDEO",
         numPoses: 1,
-        // Lower than defaults (0.5): a real body in ordinary room light
-        // must be found and kept, not dropped frame after frame. The
-        // anatomy/stability person gate still rejects empty-room noise.
-        minPoseDetectionConfidence: 0.35,
-        minPosePresenceConfidence: 0.35,
-        minTrackingConfidence: 0.35,
+        // First-version tracking settings (Husam: tracking was excellent
+        // then, weak/noisy later): MediaPipe defaults, not loosened.
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
       });
-    if (isIOS) return make("CPU");
+    // First version ran the GPU delegate on iPhone and tracked best.
+    // Try GPU first everywhere; CPU is only the fallback if GPU fails
+    // or hangs, so a bad GPU can never brick the coach.
     try {
-      return await withTimeout(make("GPU"), 45000, "model timeout");
+      return await withTimeout(make("GPU"), isIOS ? 20000 : 45000, "model timeout");
     } catch {
       return make("CPU");
     }
@@ -2643,9 +2654,9 @@ function Stage({
           : /رجل غلط|قطّع رجلك/.test(msg) ? "correct:dabke-leg"
           : /تأخرت|متأخرة/.test(msg) ? "correct:dabke-timing"
           : /ارفع ركبتك|ادقّ رجلك/.test(msg) ? "correct:dabke-lift"
-          : "correct:stop";
-        if (voiceGate.noteError(category, Date.now())) {
-          speakEvent(category, category === "correct:stop");
+          : null;
+        if (category && voiceGate.noteError(category, Date.now())) {
+          speakEvent(category);
         }
       }
     };
@@ -2703,7 +2714,7 @@ function Stage({
         if (step !== teachStepRef.current && step < teachLines.length) {
           teachStepRef.current = step;
           setTeachStep(step);
-          if (!mutedRef.current) speak(teachLines[step] ?? "", false, "teach");
+          voiceContext = `teach:${exercise.id}:${step}`; if (!mutedRef.current) speak(teachLines[step] ?? "", false, "teach", voiceContext);
         }
         if (teachTRef.current >= teachLines.length && !isVoiceBusy()) {
           teachingRef.current = false;
@@ -2735,7 +2746,7 @@ function Stage({
           : exercise.id;
         pts = demoPoseAt(demoId, eng.cycle, demoErrorsRef.current);
       } else if (landmarkerRef.current && videoRef.current && videoRef.current.readyState >= 2) {
-        if (now - lastDetectRef.current > (graphics === "smooth" ? 40 : graphics === "medium" ? 25 : 16)) {
+        if (now - lastDetectRef.current > (graphics === "smooth" ? 55 : graphics === "medium" ? 33 : 16)) {
           lastDetectRef.current = now;
           try {
             const res = landmarkerRef.current.detectForVideo(videoRef.current, now);
@@ -2760,10 +2771,10 @@ function Stage({
                 ? raw.map((p, i) => {
                     const q = prevSmooth[i] ?? p;
                     return {
-                      // Adaptive: slow joints smoothed, fast limbs
-                      // (dabke lift/stomp) followed closely.
-                      x: q.x + (p.x - q.x) * Math.min(0.88, 0.45 + Math.hypot(p.x - q.x, p.y - q.y) * 3),
-                      y: q.y + (p.y - q.y) * Math.min(0.88, 0.45 + Math.hypot(p.x - q.x, p.y - q.y) * 3),
+                      // First-version fixed smoothing (0.55): stable
+                      // green skeleton without laggy swimming.
+                      x: q.x + (p.x - q.x) * 0.55,
+                      y: q.y + (p.y - q.y) * 0.55,
                       visibility: p.visibility,
                     };
                   })
@@ -3046,6 +3057,7 @@ function Stage({
       const personReady =
         mode === "demo" ||
         (personStableRef.current && assessLight(envStateRef.current.light, personConfidenceRef.current).ok);
+      if (personReady && (voiceContext.startsWith("env:") || voiceContext.startsWith("framing:"))) voiceContext = `exercise:${exercise.id}`;
       if (mode !== "demo" && startedRef.current && running && !personReady) {
         // Nobody clearly there (empty / dark / unclear): counting,
         // correction, and praise all stop; say so by voice and banner.
@@ -3126,6 +3138,7 @@ function Stage({
             jointColor: "#ffffff",
           });
         } else {
+          if (voiceContext.startsWith("correct:") || voiceContext.startsWith("stopped:") || voiceContext === "waiting" || voiceContext === "safety") voiceContext = `exercise:${exercise.id}`;
           const form = evaluate(exercise, pts, eng, dt, {
             noteError,
             sayFeedback,

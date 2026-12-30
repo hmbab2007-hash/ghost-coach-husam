@@ -38,7 +38,7 @@ test("pose model preloads from home/sports with real progress, lite model", () =
   assert.match(app, /downloadPoseAssets/);
   assert.match(app, /modelAssetBuffer/);
   // iOS: CPU delegate only, no GPU hang attempt.
-  assert.match(app, /if \(isIOS\) return make\("CPU"\)/);
+  assert.match(app, /withTimeout\(make\("GPU"\), isIOS \? 20000/);
   // Shared singleton is never closed by a stage unmount/retry.
   assert.doesNotMatch(app, /landmarkerRef\.current\?\.close\(\)/);
 });

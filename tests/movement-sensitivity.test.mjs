@@ -52,10 +52,10 @@ test("stability: one dropped frame does not wipe track, two do; nothing counts u
   assert.equal(st.update(checkPerson(person()), person(), 1164), false); // must re-stabilize
 });
 
-test("detector thresholds lowered and adaptive smoothing wired", () => {
-  assert.match(app, /minPoseDetectionConfidence: 0\.35/);
-  assert.match(app, /minTrackingConfidence: 0\.35/);
-  assert.match(app, /Math\.min\(0\.88, 0\.45 \+/);
+test("first-version detector thresholds and fixed smoothing restored", () => {
+  assert.match(app, /minPoseDetectionConfidence: 0\.5/);
+  assert.match(app, /minTrackingConfidence: 0\.5/);
+  assert.match(app, /\(p\.x - q\.x\) \* 0\.55/);
 });
 
 test("voice reactions expanded: many variants per event", () => {
